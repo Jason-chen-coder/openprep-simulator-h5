@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>PrepALL · 设备仿真</title
+  ><link rel="stylesheet" href="src/style.css?v=stack-spacing" />
+  <header>
+    <strong>PrepALL</strong><nav aria-label="工作区"><a href="#station">设备仿真</a><a href="#channel-settings">通道配置</a></nav><span class="offline">离线工作站</span>
+  </header>
+  <main id="station">
+    <div class="protocol-head"><div><small>当前协议</small><h1>八通道移液与模块联动</h1></div><span id="runState"></span></div>
+    <section class="workspace">
+      <div class="bar">
+        <h2>设备视图</h2>
+        <div class="views">
+          <details class="view-menu">
+            <summary><span class="view-label">视角</span><strong id="viewName">整机</strong></summary>
+            <div class="view-options">
+              <fieldset><legend>总览</legend>
+                <button id="machineView">整机</button><button id="iso">内部台面</button><button id="top">俯视</button><button id="follow">跟随动作</button>
+              </fieldset>
+              <fieldset><legend>部件近景</legend>
+                <button id="flexView">移液器近景</button><button id="bankView">通道端视</button><button id="gripView">抓手近景</button><button id="carrierView">高低载架</button><button id="modulesView">模块近景</button><button id="pcrView">博日 PCR</button>
+              </fieldset>
+            </div>
+          </details>
+        </div>
+      </div>
+      <div id="scene">
+        <div class="hint">拖动旋转 · 滚轮缩放 · 点击板位检查堆叠</div>
+      </div>
+      <div class="device-actions"><button id="doorToggle">打开上门 ↑</button><button id="lowerDoorToggle">下翻开门 ↓</button><div id="laneControls" hidden aria-label="抽拉台面 Lane"></div></div>
+      <div class="run"><h2>协议执行</h2><div id="phase" role="status"></div></div>
+      <div class="transport">
+        <button id="play">▶ 开始</button><button id="step">单步</button
+        ><button id="reset">复位</button
+        ><select id="speed" aria-label="仿真速度">
+          <option value="1">1×</option>
+          <option value="2">2×</option>
+          <option value="4">4×</option>
+          <option value="8">8×</option></select
+        ><b id="clock"></b>
+      </div>
+      <progress aria-label="协议执行进度" id="progress" max="1"></progress>
+
+    </section>
+    <aside>
+      <section class="execution-list"><h2>执行步骤</h2><ol id="stepWindow"></ol><button id="exportRun" disabled>导出仿真记录</button></section>
+      <section>
+        
+        <h2 id="slot-stack">板位与堆叠</h2>
+        <select id="slot" aria-label="检查板位"></select>
+        <div id="stack"><button id="openStack" class="stack-zoom" aria-haspopup="dialog" aria-label="放大查看板位堆叠"><canvas id="stackModel" width="480" height="360" aria-label="所选板位的三维模型近景"></canvas><span>放大查看 ↗</span></button><ol id="stackLegend" aria-label="从上到下的堆叠层"></ol></div>
+      </section>
+      <section>
+        
+        <h2>模块运行</h2>
+        <div id="modules"></div>
+      </section>
+      <section><details class="refs"><summary>设备与部件参考图</summary><figure><img loading="lazy" src="assets/reference/prepall.png" alt="PrepALL 整机参考图"><figcaption>PrepALL 整机</figcaption></figure><figure><img loading="lazy" src="assets/reference/thermocycler.png" alt="PCR 模块参考图"><figcaption>PCR 模块</figcaption></figure><figure><img loading="lazy" src="assets/reference/temperature.png" alt="温控模块参考图"><figcaption>温控模块</figcaption></figure><figure><img loading="lazy" src="assets/reference/heater_shaker.png" alt="加热振荡模块参考图"><figcaption>加热振荡模块</figcaption></figure><figure><img src="assets/hardware/robot1-pipette.png" alt="LHS 移液器悬臂与针筒排布"><figcaption>移液器</figcaption></figure><figure><img src="assets/hardware/robot2-gripper.png" alt="LHS 抓手横梁与夹指"><figcaption>抓手总成</figcaption></figure><figure><img src="assets/hardware/gripper-tool.png" alt="两根侧伸折弯夹指与末端夹持面"><figcaption>侧向夹持夹具</figcaption></figure></details></section>
+    </aside>
+    <section class="channels" id="channel-settings">
+
+      <h2>灵活八通道</h2>
+      <p><span id="draftStatus">运行前可调整各通道。</span></p>
+      <div class="readout" id="pitch"></div>
+      <div class="scroll" tabindex="0" aria-label="通道参数表，可横向滚动">
+        <table>
+          <thead>
+            <tr>
+              <th>通道</th>
+              <th>启用</th>
+              <th>源孔</th>
+              <th>目的孔</th>
+              <th>转移 µL</th><th>离孔底 mm</th>
+              <th>源孔 µL</th>
+              <th>吸头 µL</th>
+              <th>目的孔 µL</th>
+              <th>吸头状态</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  <dialog id="stackDialog" aria-labelledby="stackTitle">
+    <div class="stack-heading"><h2 id="stackTitle"></h2><button id="closeStack" aria-label="关闭堆叠详情" autofocus>关闭</button></div>
+    <canvas id="expandedStack" width="960" height="720" aria-label="当前板位的分层展开模型"></canvas>
+    <fieldset id="stackSpacing"><legend>层间展开</legend>
+      <button id="seatLayers" type="button">堆叠</button>
+      <input id="layerGap" aria-label="层间展开程度" type="range" min="0" max="100" value="100">
+      <output id="gapValue" for="layerGap">100%</output>
+      <button id="liftLayers" type="button">悬空</button>
+    </fieldset>
+    <ol id="expandedLegend" aria-label="从上到下的堆叠层"></ol>
+  </dialog>
+  <script src="vendor/three.js"></script>
+  <script src="data/device.js"></script>
+  <script src="src/device-model.js?v=gantry2"></script>
+  <script src="src/equipment-view.js?v=cabinet-silver"></script><script src="src/scene.js?v=stack-spacing"></script>
+  <script src="src/stack-view.js?v=stack-spacing"></script>
+  <script src="src/app.js?v=stack-motion"></script>
+</html>
