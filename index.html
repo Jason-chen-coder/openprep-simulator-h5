@@ -1,105 +1,302 @@
 <!doctype html>
 <html lang="zh-CN">
-  <meta charset="utf-8" /><meta
-    name="viewport"
-    content="width=device-width,initial-scale=1"
-  /><title>PrepALL · 设备仿真</title
-  ><link rel="stylesheet" href="src/style.css?v=stack-spacing" />
-  <header>
-    <strong>PrepALL</strong><nav aria-label="工作区"><a href="#station">设备仿真</a><a href="#channel-settings">通道配置</a></nav><span class="offline">离线工作站</span>
-  </header>
-  <main id="station">
-    <div class="protocol-head"><div><small>当前协议</small><h1>八通道移液与模块联动</h1></div><span id="runState"></span></div>
-    <section class="workspace">
-      <div class="bar">
-        <h2>设备视图</h2>
-        <div class="views">
-          <details class="view-menu">
-            <summary><span class="view-label">视角</span><strong id="viewName">整机</strong></summary>
-            <div class="view-options">
-              <fieldset><legend>总览</legend>
-                <button id="machineView">整机</button><button id="iso">内部台面</button><button id="top">俯视</button><button id="follow">跟随动作</button>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>OpenPrep · 高精度生物自动化仿真</title>
+    <link rel="stylesheet" href="src/style.css?v=hitech-4" />
+    <link rel="stylesheet" href="src/labware-library.css?v=hitech-3" />
+  </head>
+  <body class="stage-mode">
+    <header class="top-shell">
+      <div class="hdr-brand">
+        <div class="hdr-logo">
+          <span class="hdr-brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none">
+              <path d="M12 2.75L20 7.35v9.3L12 21.25 4 16.65v-9.3L12 2.75z" stroke="currentColor" stroke-width="1.7" />
+              <circle cx="12" cy="12" r="3.4" stroke="currentColor" stroke-width="1.7" />
+              <circle cx="12" cy="12" r="1.15" fill="currentColor" />
+            </svg>
+          </span>
+          <strong>OpenPrep</strong>
+          <span class="hdr-badge">SIM OS</span>
+        </div>
+        <nav class="hdr-mode-nav" aria-label="主工作区">
+          <a href="#station" data-nav="station" aria-current="page">
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2" y="2.5" width="12" height="9" rx="1.6" stroke="currentColor" stroke-width="1.35"/><path d="M5.5 13.5h5M8 11.5v2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/></svg>
+            <span>设备仿真</span>
+          </a>
+          <a href="#labware-library" data-nav="labware">
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="1.6" stroke="currentColor" stroke-width="1.35"/><circle cx="5.2" cy="6" r="1" fill="currentColor"/><circle cx="8" cy="6" r="1" fill="currentColor"/><circle cx="10.8" cy="6" r="1" fill="currentColor"/><circle cx="5.2" cy="9.8" r="1" fill="currentColor"/><circle cx="8" cy="9.8" r="1" fill="currentColor"/><circle cx="10.8" cy="9.8" r="1" fill="currentColor"/></svg>
+            <span>耗材库</span>
+          </a>
+        </nav>
+        <span id="runState" class="hdr-state" data-state="idle">待运行</span>
+      </div>
+      <div class="hdr-right">
+        <button type="button" id="hudTicker" class="hdr-ticker" data-open-drawer="steps" data-drawer-title="协议与执行步骤" title="点击展开执行步骤">
+          <span class="hdr-ticker-dot" aria-hidden="true"></span>
+          <span id="hudTickerText">初始化就绪</span>
+          <span id="hudProgressPct" class="hdr-ticker-pct">0%</span>
+        </button>
+        <span class="offline">离线工作站</span>
+      </div>
+    </header>
+
+    <progress aria-label="协议执行进度" id="progress" max="1" value="0"></progress>
+
+    <main id="station" class="stage-main">
+      <div id="scene">
+        <div class="stage-hud-corners" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+        </div>
+
+        <aside id="stageTelemetry" class="stage-telemetry" aria-label="实时设备遥测">
+          <div class="tele-head">
+            <span class="tele-title"><i class="tele-dot" aria-hidden="true"></i>LIVE TELEMETRY</span>
+            <button type="button" id="toggleTelemetry" class="tele-toggle" aria-expanded="true" title="折叠/展开遥测面板">
+              <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10 3.5L5.5 8 10 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+          <div class="tele-body">
+            <button type="button" class="tele-item" id="teleTempCard" data-open-drawer="modules" data-drawer-title="模块运行状态">
+              <span class="tele-meta"><em>3-2</em> 温控源板</span>
+              <strong id="hudTemp">22.0 <small>°C</small></strong>
+            </button>
+            <button type="button" class="tele-item" id="teleHeatCard" data-open-drawer="modules" data-drawer-title="模块运行状态">
+              <span class="tele-meta"><em>2-2</em> 加热振荡</span>
+              <strong id="hudHeat">22.0 <small>°C</small> · 0 <small>rpm</small></strong>
+            </button>
+            <button type="button" class="tele-item" id="telePcrCard" data-open-drawer="modules" data-drawer-title="模块运行状态">
+              <span class="tele-meta"><em>4-1</em> 博日 PCR</span>
+              <strong id="hudPcr">22.0 <small>°C</small> · 0/2</strong>
+            </button>
+            <div class="tele-divider" aria-hidden="true"></div>
+            <button type="button" class="tele-item tele-item-compact" data-open-drawer="stack" data-drawer-title="板位与堆叠">
+              <span class="tele-meta">P01 反应板</span>
+              <strong id="hudPlate" class="tele-val-sky">S-5 · L1</strong>
+            </button>
+            <button type="button" class="tele-item tele-item-compact" data-open-drawer="channels" data-drawer-title="灵活八通道配置">
+              <span class="tele-meta">活跃通道</span>
+              <strong id="hudChannels">4 / 8 CH</strong>
+            </button>
+          </div>
+        </aside>
+
+        <div class="hint" aria-label="视图交互提示">
+          <span class="hint-chip"><b>拖动</b>旋转</span>
+          <span class="hint-sep" aria-hidden="true"></span>
+          <span class="hint-chip"><b>滚轮</b>缩放</span>
+          <span class="hint-sep" aria-hidden="true"></span>
+          <span class="hint-chip"><b>点击屏幕</b>操控终端</span>
+          <span class="hint-sep" aria-hidden="true"></span>
+          <span class="hint-chip"><b>点击板位</b>检视堆叠</span>
+        </div>
+
+        <div class="stage-view-corner views">
+          <details class="view-menu hdr-pop">
+            <summary>
+              <svg class="view-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M2.5 5.5V3.5a1 1 0 0 1 1-1h2M10.5 2.5h2a1 1 0 0 1 1 1v2M13.5 10.5v2a1 1 0 0 1-1 1h-2M5.5 13.5h-2a1 1 0 0 1-1-1v-2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
+                <circle cx="8" cy="8" r="2.1" stroke="currentColor" stroke-width="1.35"/>
+              </svg>
+              <span class="view-label">视角</span>
+              <strong id="viewName">整机</strong>
+            </summary>
+            <div class="view-options hdr-dropdown">
+              <fieldset>
+                <legend>OVERVIEW · 总览</legend>
+                <button id="machineView">整机</button>
+                <button id="iso">内部台面</button>
+                <button id="top">俯视</button>
+                <button id="follow">跟随动作</button>
               </fieldset>
-              <fieldset><legend>部件近景</legend>
-                <button id="flexView">移液器近景</button><button id="bankView">通道端视</button><button id="gripView">抓手近景</button><button id="carrierView">高低载架</button><button id="modulesView">模块近景</button><button id="pcrView">博日 PCR</button>
+              <fieldset>
+                <legend>SUBSYSTEMS · 部件近景</legend>
+                <button id="screenView">设备屏幕</button>
+                <button id="flexView">移液器近景</button>
+                <button id="bankView">通道端视</button>
+                <button id="gripView">抓手近景</button>
+                <button id="stackView">堆栈近景</button>
+                <button id="carrierView">高低载架</button>
+                <button id="modulesView">模块近景</button>
+                <button id="pcrView">博日 PCR</button>
               </fieldset>
             </div>
           </details>
         </div>
-      </div>
-      <div id="scene">
-        <div class="hint">拖动旋转 · 滚轮缩放 · 点击板位检查堆叠</div>
-      </div>
-      <div class="device-actions"><button id="doorToggle">打开上门 ↑</button><button id="lowerDoorToggle">下翻开门 ↓</button><div id="laneControls" hidden aria-label="抽拉台面 Lane"></div></div>
-      <div class="run"><h2>协议执行</h2><div id="phase" role="status"></div></div>
-      <div class="transport">
-        <button id="play">▶ 开始</button><button id="step">单步</button
-        ><button id="reset">复位</button
-        ><select id="speed" aria-label="仿真速度">
-          <option value="1">1×</option>
-          <option value="2">2×</option>
-          <option value="4">4×</option>
-          <option value="8">8×</option></select
-        ><b id="clock"></b>
-      </div>
-      <progress aria-label="协议执行进度" id="progress" max="1"></progress>
 
-    </section>
-    <aside>
-      <section class="execution-list"><h2>执行步骤</h2><ol id="stepWindow"></ol><button id="exportRun" disabled>导出仿真记录</button></section>
-      <section>
-        
-        <h2 id="slot-stack">板位与堆叠</h2>
-        <select id="slot" aria-label="检查板位"></select>
-        <div id="stack"><button id="openStack" class="stack-zoom" aria-haspopup="dialog" aria-label="放大查看板位堆叠"><canvas id="stackModel" width="480" height="360" aria-label="所选板位的三维模型近景"></canvas><span>放大查看 ↗</span></button><ol id="stackLegend" aria-label="从上到下的堆叠层"></ol></div>
-      </section>
-      <section>
-        
-        <h2>模块运行</h2>
-        <div id="modules"></div>
-      </section>
-      <section><details class="refs"><summary>设备与部件参考图</summary><figure><img loading="lazy" src="assets/reference/prepall.png" alt="PrepALL 整机参考图"><figcaption>PrepALL 整机</figcaption></figure><figure><img loading="lazy" src="assets/reference/thermocycler.png" alt="PCR 模块参考图"><figcaption>PCR 模块</figcaption></figure><figure><img loading="lazy" src="assets/reference/temperature.png" alt="温控模块参考图"><figcaption>温控模块</figcaption></figure><figure><img loading="lazy" src="assets/reference/heater_shaker.png" alt="加热振荡模块参考图"><figcaption>加热振荡模块</figcaption></figure><figure><img src="assets/hardware/robot1-pipette.png" alt="LHS 移液器悬臂与针筒排布"><figcaption>移液器</figcaption></figure><figure><img src="assets/hardware/robot2-gripper.png" alt="LHS 抓手横梁与夹指"><figcaption>抓手总成</figcaption></figure><figure><img src="assets/hardware/gripper-tool.png" alt="两根侧伸折弯夹指与末端夹持面"><figcaption>侧向夹持夹具</figcaption></figure></details></section>
+        <div class="stage-dock" aria-label="仿真与设备控制">
+          <div class="hdr-group transport">
+            <button id="play" aria-label="开始仿真"><svg class="dock-ico" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.5 3.1v9.8a.6.6 0 0 0 .92.51l7.9-4.9a.6.6 0 0 0 0-1.02l-7.9-4.9a.6.6 0 0 0-.92.51Z"/></svg><span>开始</span></button>
+            <button id="step" title="单步推进"><svg class="dock-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.5 3.8v8.4l5.8-4.2-5.8-4.2Z" fill="currentColor"/><path d="M11.8 3.6v8.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span>单步</span></button>
+            <button id="reset" title="复位协议"><svg class="dock-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.5 7.8a4.7 4.7 0 1 1 1.2 3.3M3.5 4.3v3.5H7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>复位</span></button>
+            <select id="speed" aria-label="仿真速度">
+              <option value="1">1×</option>
+              <option value="2">2×</option>
+              <option value="4">4×</option>
+              <option value="8">8×</option>
+            </select>
+            <b id="clock">0.0 s</b>
+          </div>
+
+          <div class="hdr-divider" aria-hidden="true"></div>
+
+          <div class="dock-quick" role="group" aria-label="检视面板">
+            <button type="button" class="dock-tab" data-open-drawer="steps" data-drawer-title="协议与执行步骤">
+              <svg class="dock-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 4.2h10M3 8h10M3 11.8h6.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+              <span>步骤</span>
+            </button>
+            <button type="button" class="dock-tab" data-open-drawer="stack" data-drawer-title="板位与堆叠">
+              <svg class="dock-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 2.4L13.5 5.4 8 8.4 2.5 5.4 8 2.4Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/><path d="M2.5 8.2L8 11.2l5.5-3M2.5 11L8 14l5.5-3" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>板位</span>
+            </button>
+            <button type="button" class="dock-tab" data-open-drawer="modules" data-drawer-title="模块运行状态">
+              <svg class="dock-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1" stroke="currentColor" stroke-width="1.35"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1" stroke="currentColor" stroke-width="1.35"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1" stroke="currentColor" stroke-width="1.35"/><rect x="9" y="9" width="4.5" height="4.5" rx="1" stroke="currentColor" stroke-width="1.35"/></svg>
+              <span>模块</span>
+            </button>
+            <button type="button" class="dock-tab" data-open-drawer="channels" data-drawer-title="灵活八通道配置">
+              <svg class="dock-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 3v10M8 3v10M12 3v10" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/><circle cx="4" cy="6" r="1.5" fill="currentColor"/><circle cx="8" cy="10.2" r="1.5" fill="currentColor"/><circle cx="12" cy="5.5" r="1.5" fill="currentColor"/></svg>
+              <span>通道</span>
+            </button>
+            <button type="button" class="dock-tab" data-open-drawer="refs" data-drawer-title="设备与部件参考图">
+              <svg class="dock-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2.2" y="3" width="11.6" height="10" rx="1.6" stroke="currentColor" stroke-width="1.35"/><circle cx="5.7" cy="6.2" r="1.1" fill="currentColor"/><path d="M3.2 11.4l2.8-2.8 2.2 2.1 2-2.2 2.6 2.9" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>参考</span>
+            </button>
+          </div>
+
+          <details class="hdr-pop hdr-more" id="moreMenu">
+            <summary>面板 ▴</summary>
+            <div class="hdr-dropdown hdr-more-menu" role="menu">
+              <button type="button" role="menuitem" data-open-drawer="steps" data-drawer-title="协议与执行步骤">执行步骤</button>
+              <button type="button" role="menuitem" data-open-drawer="stack" data-drawer-title="板位与堆叠">板位与堆叠</button>
+              <button type="button" role="menuitem" data-open-drawer="modules" data-drawer-title="模块运行状态">模块运行</button>
+              <button type="button" role="menuitem" data-open-drawer="channels" data-drawer-title="灵活八通道配置">通道配置</button>
+              <button type="button" role="menuitem" data-open-drawer="refs" data-drawer-title="设备与部件参考图">设备与部件参考图</button>
+            </div>
+          </details>
+        </div>
+      </div>
+    </main>
+
+    <div id="drawerBackdrop" class="drawer-backdrop" hidden></div>
+    <aside id="sideDrawer" class="side-drawer" aria-labelledby="drawerTitle" hidden>
+      <div class="drawer-head">
+        <div class="drawer-title-wrap">
+          <small class="drawer-kicker">TELEMETRY INSPECTOR</small>
+          <h2 id="drawerTitle">面板</h2>
+        </div>
+        <button type="button" id="closeDrawer" class="drawer-close" aria-label="关闭抽屉">关闭 ✕</button>
+      </div>
+      <div class="drawer-body">
+        <section class="drawer-pane execution-list" data-drawer="steps" hidden>
+          <div class="hdr-drop-head">
+            <small>ACTIVE PROTOCOL · 当前协议</small>
+            <h3>八通道移液与模块联动</h3>
+          </div>
+          <div id="phase" class="hdr-phase" role="status"></div>
+          <ol id="stepWindow"></ol>
+          <button id="exportRun" disabled>导出仿真记录</button>
+        </section>
+
+        <section class="drawer-pane" data-drawer="stack" hidden>
+          <div class="drawer-field-label">DECK / STACK BAY · 检查板位</div>
+          <select id="slot" aria-label="检查板位"></select>
+          <div id="stack">
+            <button id="openStack" class="stack-zoom" aria-haspopup="dialog" aria-label="放大查看板位堆叠">
+              <canvas id="stackModel" width="480" height="360" aria-label="所选板位的三维模型近景"></canvas>
+              <span>放大查看 ↗</span>
+            </button>
+            <ol id="stackLegend" aria-label="从上到下的堆叠层"></ol>
+          </div>
+        </section>
+
+        <section class="drawer-pane" data-drawer="modules" hidden>
+          <div id="modules"></div>
+        </section>
+
+        <section class="drawer-pane channels" id="channel-settings" data-drawer="channels" hidden>
+          <p><span id="draftStatus">运行前可调整各通道。</span></p>
+          <div class="readout" id="pitch"></div>
+          <div class="scroll" tabindex="0" aria-label="通道参数表，可横向滚动">
+            <table>
+              <thead>
+                <tr>
+                  <th>通道</th>
+                  <th>启用</th>
+                  <th>源孔</th>
+                  <th>目的孔</th>
+                  <th>转移 µL</th>
+                  <th>离孔底 mm</th>
+                  <th>源孔 µL</th>
+                  <th>吸头 µL</th>
+                  <th>目的孔 µL</th>
+                  <th>吸头状态</th>
+                </tr>
+              </thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="drawer-pane" data-drawer="refs" hidden>
+          <div class="refs-cards">
+            <figure><img loading="lazy" src="assets/reference/prepall.png" alt="OpenPrep 整机参考图" /><figcaption>OpenPrep 整机</figcaption></figure>
+            <figure><img loading="lazy" src="assets/reference/buffer_module_s2.png" alt="2 层堆栈架 s2 参考图" /><figcaption>堆栈架 s2 (2 层)</figcaption></figure>
+            <figure><img loading="lazy" src="assets/reference/buffer_module_s3.png" alt="3 层堆栈架 s3 参考图" /><figcaption>堆栈架 s3 (3 层)</figcaption></figure>
+            <figure><img loading="lazy" src="assets/reference/buffer_module_s5.png" alt="5 层堆栈架 s5 参考图" /><figcaption>堆栈架 s5 (5 层)</figcaption></figure>
+            <figure><img loading="lazy" src="assets/reference/thermocycler.png" alt="PCR 模块参考图" /><figcaption>PCR 模块</figcaption></figure>
+            <figure><img loading="lazy" src="assets/reference/temperature.png" alt="温控模块参考图" /><figcaption>温控模块</figcaption></figure>
+            <figure><img loading="lazy" src="assets/reference/heater_shaker.png" alt="加热振荡模块参考图" /><figcaption>加热振荡模块</figcaption></figure>
+            <figure><img src="assets/hardware/robot1-pipette.png" alt="LHS 移液器悬臂与针筒排布" /><figcaption>移液器</figcaption></figure>
+            <figure><img src="assets/hardware/robot2-gripper.png" alt="LHS 抓手横梁与夹指" /><figcaption>抓手总成</figcaption></figure>
+            <figure><img src="assets/hardware/gripper-tool.png" alt="两根侧伸折弯夹指与末端夹持面" /><figcaption>侧向夹持夹具</figcaption></figure>
+          </div>
+        </section>
+      </div>
     </aside>
-    <section class="channels" id="channel-settings">
 
-      <h2>灵活八通道</h2>
-      <p><span id="draftStatus">运行前可调整各通道。</span></p>
-      <div class="readout" id="pitch"></div>
-      <div class="scroll" tabindex="0" aria-label="通道参数表，可横向滚动">
-        <table>
-          <thead>
-            <tr>
-              <th>通道</th>
-              <th>启用</th>
-              <th>源孔</th>
-              <th>目的孔</th>
-              <th>转移 µL</th><th>离孔底 mm</th>
-              <th>源孔 µL</th>
-              <th>吸头 µL</th>
-              <th>目的孔 µL</th>
-              <th>吸头状态</th>
-            </tr>
-          </thead>
-          <tbody id="rows"></tbody>
-        </table>
+    <section id="labwareWorkspace" class="labware-workspace" hidden aria-label="耗材库工作区"></section>
+
+    <dialog id="stackDialog" aria-labelledby="stackTitle">
+      <div class="stack-heading">
+        <div>
+          <small class="drawer-kicker">EXPLODED STACK VIEW</small>
+          <h2 id="stackTitle"></h2>
+        </div>
+        <button id="closeStack" aria-label="关闭堆叠详情" autofocus>关闭 ✕</button>
       </div>
-    </section>
-  </main>
-  <dialog id="stackDialog" aria-labelledby="stackTitle">
-    <div class="stack-heading"><h2 id="stackTitle"></h2><button id="closeStack" aria-label="关闭堆叠详情" autofocus>关闭</button></div>
-    <canvas id="expandedStack" width="960" height="720" aria-label="当前板位的分层展开模型"></canvas>
-    <fieldset id="stackSpacing"><legend>层间展开</legend>
-      <button id="seatLayers" type="button">堆叠</button>
-      <input id="layerGap" aria-label="层间展开程度" type="range" min="0" max="100" value="100">
-      <output id="gapValue" for="layerGap">100%</output>
-      <button id="liftLayers" type="button">悬空</button>
-    </fieldset>
-    <ol id="expandedLegend" aria-label="从上到下的堆叠层"></ol>
-  </dialog>
-  <script src="vendor/three.js"></script>
-  <script src="data/device.js"></script>
-  <script src="src/device-model.js?v=gantry2"></script>
-  <script src="src/equipment-view.js?v=cabinet-silver"></script><script src="src/scene.js?v=stack-spacing"></script>
-  <script src="src/stack-view.js?v=stack-spacing"></script>
-  <script src="src/app.js?v=stack-motion"></script>
+      <canvas id="expandedStack" width="960" height="720" aria-label="当前板位的分层展开模型"></canvas>
+      <fieldset id="stackSpacing">
+        <legend>层间展开</legend>
+        <button id="seatLayers" type="button">堆叠</button>
+        <input id="layerGap" aria-label="层间展开程度" type="range" min="0" max="100" value="100" />
+        <output id="gapValue" for="layerGap">100%</output>
+        <button id="liftLayers" type="button">悬空</button>
+      </fieldset>
+      <ol id="expandedLegend" aria-label="从上到下的堆叠层"></ol>
+    </dialog>
+
+    <dialog id="labwareLightbox" aria-label="耗材视图放大"></dialog>
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <script src="vendor/three.js"></script>
+    <script src="data/device.js?v=stack-protocol-4"></script>
+    <script src="data/labware-catalog.js?v=labware-sync-1"></script>
+    <script src="src/device-model.js?v=pipette-z-3"></script>
+    <script src="src/labware-detail-data.js?v=labware-sync-1"></script>
+    <script src="src/labware-3d.js?v=labware-sync-2"></script>
+    <script src="src/labware-viewer.js?v=hitech-3"></script>
+    <script src="src/labware-library.js?v=labware-sync-1"></script>
+    <script src="src/model-slots.js?v=studio-3d-2"></script>
+    <script src="src/post-fx.js?v=studio-3d-2"></script>
+    <script src="src/materials.js?v=hitech-3"></script>
+    <script src="src/modules-3d.js?v=labware-sync-2"></script>
+    <script src="src/robotics-3d.js?v=pipette-z-3"></script>
+    <script src="src/equipment-view.js?v=hitech-3"></script>
+    <script src="src/scene.js?v=hitech-3"></script>
+    <script src="src/stack-view.js?v=labware-sync-2"></script>
+    <script src="src/robot-client-ui.js?v=run-header-1"></script>
+    <script src="src/app.js?v=hitech-3"></script>
+  </body>
 </html>

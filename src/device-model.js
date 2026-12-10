@@ -1,17 +1,22 @@
 const DeckModel = (() => {
-  const gantryLift = 175; // Visual estimate from the open-front reference.
-  const parkHeight = 215 + gantryLift;
-  const { slots, defs } = DEVICE;
+  const gantryLift = 125; // Places Flex-8 beam bottom (~373mm) cleanly above the 5-bay stacker (~362.5mm) matching real hardware.
+  const parkHeight = 258; // Stationary 105mm CNC channel housings hang from beam bottom (~373mm) down to ~268mm; parked nozzles sit at 258mm (clearing 142mm tip rack + 44mm tip by 72mm).
+  const gripParkHeight = 225;
+  const { slots, defs, stacks = {}, stackTypes = {} } = DEVICE;
   const stations = {
     tips: "1-2",
+    deep: "1-3",
     source: "3-2",
     reaction: "3-1",
     heat: "2-2",
     pcr: "4-1",
     trash: "4-4",
+    stackPlate: "s-5:1",
   };
   const labels = {
     tips: "300 µL 吸头盒",
+    deepAdapter: "96孔深孔板适配器",
+    deepPlate: "96孔 1.3 mL 深孔板",
     source: "源板 S01",
     reaction: "反应板 P01",
     high: "高载架",
@@ -20,7 +25,34 @@ const DeckModel = (() => {
     heat: "加热振荡器",
     temp: "温控模块",
     trash: "废弃仓",
+    s2: "2 层堆栈架 (s2 · 105.3 mm)",
+    s3: "3 层堆栈架 (s3 · 70.8 mm)",
+    s5: "5 层堆栈架 (s5 · 37.45 mm)",
   };
+  const isStack = (k) => Object.hasOwn(stacks, k);
+  function parseStackLoc(loc) {
+    if (typeof loc !== "string" || !loc.includes(":")) return null;
+    const [bay, raw] = loc.split(":");
+    const layer = Number(raw);
+    return isStack(bay) && Number.isInteger(layer) ? { bay, layer } : null;
+  }
+  function formatLoc(loc) {
+    const parsed = parseStackLoc(loc);
+    return parsed ? `${parsed.bay.toUpperCase()} L${parsed.layer}` : loc;
+  }
+  function stackCenter(k) {
+    const b = stacks[k];
+    return [b.x, b.y, b.z];
+  }
+  function stackLayerSeat(k, layer) {
+    const b = stacks[k],
+      t = stackTypes[b.type];
+    return [b.x, b.y + t.layerHeight * (layer - 1), b.z];
+  }
+  function locationSeat(loc, type = "reaction") {
+    const parsed = parseStackLoc(loc);
+    return parsed ? stackLayerSeat(parsed.bay, parsed.layer) : seat(loc, type);
+  }
   const baseKey = (k) =>
     ({
       "Temp Control Module B": "temp",
@@ -39,6 +71,16 @@ const DeckModel = (() => {
       child = defs[type === "source" ? "reaction" : type],
       p = center(k);
     if (k === stations.pcr) p[2] = slots[k].AxisDown + slots[k].Width - 52;
+    if (type === "deepPlate" && k === stations.deep) {
+      const adapterPos = seat(k, "deepAdapter"),
+        adapterDef = defs.deepAdapter,
+        off = child.stackingOffsetWithLabware?.[adapterDef.name] ?? { x: 0, y: 0, z: 0 };
+      return [
+        adapterPos[0] + off.x,
+        adapterPos[1] + adapterDef.dimensions.zDimension + off.z,
+        adapterPos[2] - off.y,
+      ];
+    }
     const offset = child.stackingOffsetWithLabware?.[parent.name] ??
       child.stackingOffsetWithModule?.[parent.parameters?.moduleModel] ??
       parent.defaultStackingOffset ?? { x: 0, y: 0, z: 0 };
@@ -104,7 +146,7 @@ const DeckModel = (() => {
     }
     const s = {
       channels,
-      plate: stations.reaction,
+      plate: stations.stackPlate,
       removed: [],
       temp: 22,
       heat: 22,
@@ -113,7 +155,10 @@ const DeckModel = (() => {
       lid: 1,
       cycle: 0,
       tool: "flex",
-      arms: { flex: [-25, parkHeight, 20], grip: [660, parkHeight, -50] },
+      arms: { flex: [-25, parkHeight, 20], grip: [656, gripParkHeight, 83] },
+      gripR: 0,
+      scanning: false,
+      scannedBarcode: "",
       lanes: channels.map((_, i) => i * 9),
       nozzleZ: channels.map(() => parkHeight),
       jaw: 1,
@@ -200,7 +245,123 @@ const DeckModel = (() => {
         () => (origin = s[key]),
       );
     }
+    let plannedR = 0;
+    const corridor = [420, null, 83];
+    function orientGrip(targetR, prefix = "抓手") {
+      if (Math.abs(plannedR - targetR) < 1e-4) return;
+      travel(`${prefix} · 进入旋转走廊`, "grip", corridor, [], null, 0.75);
+      let startR;
+      const deg = targetR === 0 ? "180° 台面朝向" : "270° 堆栈朝向";
+      add(
+        `${prefix} · 旋转至 ${deg}`,
+        0.55,
+        (q) => {
+          const t = q * q * (3 - 2 * q);
+          s.gripR = startR + (targetR - startR) * t;
+        },
+        null,
+        () => {
+          startR = s.gripR;
+          s.tool = "grip";
+        },
+      );
+      plannedR = targetR;
+    }
+    function scanStack(loc, barcode = "P01-S5L1") {
+      const target = locationSeat(loc, "reaction");
+      const clearanceZ = target[2] + 185;
+      const scanZ = target[2] + 112;
+      const tag = formatLoc(loc);
+      const sweepHalf = 26;
+      orientGrip(-Math.PI / 2, "抓手扫码");
+      travel(`抓手扫码 · 对准 ${tag}`, "grip", [target[0] - sweepHalf, null, clearanceZ], [], null, 0.85);
+      travel(`抓手扫码 · 下降至扫码高度`, "grip", [null, target[1] + s.gripHeight + 2, null], [], null, 0.6);
+      travel(`抓手扫码 · 贴近 ${tag}`, "grip", [null, null, scanZ], [], null, 0.45);
+      let scanStartX;
+      add(
+        `抓手扫码 · 横向扫读 ${tag} 条码`,
+        1.6,
+        (q) => {
+          const t = q * q * (3 - 2 * q);
+          s.arms.grip[0] = scanStartX + sweepHalf * 2 * t;
+        },
+        () => {
+          s.scanning = false;
+          s.scannedBarcode = barcode;
+        },
+        () => {
+          scanStartX = s.arms.grip[0];
+          s.tool = "grip";
+          s.scanning = true;
+        },
+      );
+      travel(`抓手扫码 · 退出 ${tag}`, "grip", [null, null, clearanceZ], [], null, 0.45);
+      travel(`抓手扫码 · 抬升回安全高度`, "grip", [null, gripParkHeight, null], [], null, 0.55);
+    }
+    // Supports deck-to-deck, stack-to-deck (出料), and deck-to-stack (回堆栈) per GripperService.
+    function transfer(from, to, label = "抓手") {
+      const fromStack = Boolean(parseStackLoc(from)),
+        toStack = Boolean(parseStackLoc(to));
+      const src = locationSeat(from, "reaction"),
+        dst = locationSeat(to, "reaction");
+      const srcLabel = formatLoc(from),
+        dstLabel = formatLoc(to);
+      jaw(`${label} · 张开夹指`, 1);
+      orientGrip(fromStack ? -Math.PI / 2 : 0, label);
+      if (fromStack) {
+        const clearanceZ = src[2] + 185;
+        travel(`${label} · 对准 ${srcLabel}`, "grip", [src[0], null, clearanceZ], [], null, 0.8);
+        travel(`${label} · 下降至层位上方`, "grip", [null, src[1] + s.gripHeight + 5, null], [], null, 0.55);
+        travel(`${label} · 伸入 ${srcLabel}`, "grip", [null, null, src[2]], [], null, 0.55);
+        travel(`${label} · 下降至夹持面`, "grip", [null, src[1] + s.gripHeight, null], [], null, 0.32);
+        jaw(`${label} · 夹紧反应板`, 0, () => {
+          if (s.plate !== from) throw Error("移板条件不满足");
+          s.plateSupportY = -Infinity;
+          s.plate = "grip";
+        });
+        travel(`${label} · 抬离层板`, "grip", [null, src[1] + s.gripHeight + 5, null], [], null, 0.32);
+        travel(`${label} · 拉出 ${srcLabel}`, "grip", [null, null, clearanceZ], [], null, 0.65);
+        travel(`${label} · 持板抬升`, "grip", [null, gripParkHeight, null]);
+      } else {
+        travel(`${label} XY · ${srcLabel}`, "grip", [src[0], null, src[2]], [], null, 1.2);
+        travel(`${label} Z · 下降至夹持面`, "grip", [null, src[1] + s.gripHeight, null]);
+        jaw(`${label} G · 夹紧反应板`, 0, () => {
+          if (
+            s.plate !== from ||
+            (from === stations.heat && s.rpm !== 0) ||
+            (to === stations.pcr && s.lid !== 1)
+          )
+            throw Error("移板条件不满足");
+          s.plateSupportY = -Infinity;
+          s.plate = "grip";
+        });
+        travel(`${label} Z · 持板抬升`, "grip", [null, gripParkHeight, null]);
+      }
+      orientGrip(toStack ? -Math.PI / 2 : 0, label);
+      if (toStack) {
+        const clearanceZ = dst[2] + 185;
+        travel(`${label} · 对准 ${dstLabel}`, "grip", [dst[0], null, clearanceZ], [], null, 0.9);
+        travel(`${label} · 下降至层位上方`, "grip", [null, dst[1] + s.gripHeight + 5, null], [], null, 0.55);
+        travel(`${label} · 送入 ${dstLabel}`, "grip", [null, null, dst[2]], [], null, 0.65);
+        travel(`${label} · 放板到位`, "grip", [null, dst[1] + s.gripHeight, null], [], null, 0.32);
+        add(`${label} · 耗材落座`, 0.1, null, () => (s.plateSupportY = dst[1]));
+        jaw(`${label} · 松开反应板`, 1, () => (s.plate = to));
+        travel(`${label} · 空爪抬离`, "grip", [null, dst[1] + s.gripHeight + 5, null], [], null, 0.32);
+        travel(`${label} · 退出 ${dstLabel}`, "grip", [null, null, clearanceZ], [], null, 0.55);
+        travel(`${label} · 空爪抬升`, "grip", [null, gripParkHeight, null]);
+      } else {
+        travel(`${label} XY · 搬运至 ${dstLabel}`, "grip", [dst[0], null, dst[2]], [], null, 1.2);
+        travel(`${label} Z · 放板到位`, "grip", [null, dst[1] + s.gripHeight, null]);
+        add("放板 · 耗材落座", 0.1, null, () => (s.plateSupportY = dst[1]));
+        travel(`${label} Z · 下压 2 mm`, "grip", [null, dst[1] + s.gripHeight - 2, null], [], null, 0.32);
+        jaw(`${label} G · 松开反应板`, 1, () => (s.plate = to));
+        travel(`${label} Z · 空爪抬升`, "grip", [null, gripParkHeight, null]);
+      }
+    }
     ramp("温控模块 · 源板预冷", "temp", 12, 3);
+    scanStack(stations.stackPlate, "P01-S5L1");
+    transfer(stations.stackPlate, stations.reaction, "出料");
+    travel("抓手 · 进入避让位", "grip", [656, null, 83], [], null, 0.9);
     const enabled = channels.filter((c) => c.enabled);
     for (const [kind, location, type, key] of [
       ["取头", stations.tips, "tips", "tipWell"],
@@ -314,49 +475,7 @@ const DeckModel = (() => {
     });
     travel("移液器 · 全通道抬升", "flex", [null, parkHeight, null], selected);
     travel("移液器 · 进入避让位", "flex", [-25, null, 20], [], null, 1.2);
-    // Deck-to-deck branch of GripperService.buildTransferLabwarePath.
-    function transfer(from, to) {
-      const src = seat(from, "reaction"),
-        dst = seat(to, "reaction");
-      jaw("抓手 · 张开夹指", 1);
-      travel(
-        `抓手 XY · ${from}`,
-        "grip",
-        [src[0], null, src[2]],
-        [],
-        null,
-        1.2,
-      );
-      travel("抓手 Z · 下降至夹持面", "grip", [
-        null,
-        src[1] + s.gripHeight,
-        null,
-      ]);
-      jaw("抓手 G · 夹紧反应板", 0, () => {
-        if (
-          s.plate !== from ||
-          (from === stations.heat && s.rpm !== 0) ||
-          (to === stations.pcr && s.lid !== 1)
-        )
-          throw Error("移板条件不满足");
-        s.plateSupportY = -Infinity;
-        s.plate = "grip";
-      });
-      travel("抓手 Z · 持板抬升", "grip", [null, parkHeight, null]);
-      travel(
-        `抓手 XY · 搬运至 ${to}`,
-        "grip",
-        [dst[0], null, dst[2]],
-        [],
-        null,
-        1.2,
-      );
-      travel("抓手 Z · 放板到位", "grip", [null, dst[1] + s.gripHeight, null]);
-      add("放板 · 耗材落座",0.1,null,()=>s.plateSupportY=dst[1]);
-      travel("抓手 Z · 下压 2 mm","grip",[null,dst[1]+s.gripHeight-2,null],[],null,.32);
-      jaw("抓手 G · 松开反应板", 1, () => (s.plate = to));
-      travel("抓手 Z · 空爪抬升", "grip", [null, parkHeight, null]);
-    }
+    // Run heater-shaker, PCR thermal cycling, and return P01 back to the stacker.
     transfer(stations.reaction, stations.heat);
     ramp("加热振荡 · 升温", "heat", 32, 3);
     ramp("加热振荡 · 启动", "rpm", 450, 1);
@@ -370,7 +489,9 @@ const DeckModel = (() => {
       ramp(`PCR · 阶段 B / ${n}`, "pcr", 35, 2);
     }
     ramp("PCR · 开盖", "lid", 1, 1.2);
-    transfer(stations.pcr, stations.reaction);
+    transfer(stations.pcr, stations.stackPlate, "回堆栈");
+    orientGrip(0, "回堆栈");
+    travel("抓手 · 返回停靠位", "grip", [656, gripParkHeight, 83], [], null, 0.9);
     return s;
   }
   function advance(s, dt) {
@@ -389,5 +510,5 @@ const DeckModel = (() => {
       }
     }
   }
-  return { gantryLift, parkHeight, stations, labels, baseKey, center, seat, well, make, advance };
+  return { gantryLift, parkHeight, gripParkHeight, stations, labels, baseKey, isStack, parseStackLoc, formatLoc, stackCenter, stackLayerSeat, locationSeat, center, seat, well, make, advance };
 })();

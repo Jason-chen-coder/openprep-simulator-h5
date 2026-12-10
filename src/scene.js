@@ -1,197 +1,217 @@
-function createDeckScene(host, select) {
+function createDeckScene(host, select, onScreenFocus) {
   const T = THREE,
     model = DeckModel,
     scene = new T.Scene(),
-    renderer = new T.WebGLRenderer({ antialias: true, alpha: false });
+    renderer = new T.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
   host.append(renderer.domElement);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
-  renderer.setClearColor(0xdce3e4);
-  const camera = new T.OrthographicCamera(),
-    controls = new T.OrbitControls(camera, renderer.domElement);
-  controls.maxPolarAngle = Math.PI * 0.46;
-  controls.minZoom = 0.65;
-  controls.maxZoom = 4;
-  const mat = new Map();
-  const grainBytes = new Uint8Array(64 * 64 * 4);
-  let seed = 71;
-  for (let i = 0; i < grainBytes.length; i += 4) {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    const value = 165 + (seed >>> 26);
-    grainBytes.set([value, value, value, 255], i);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.toneMapping = T.AgXToneMapping ?? T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
+
+  // KeyShot-style studio IBL environment, obsidian high-tech backdrop, horizon fog & industrial PBR library
+  scene.environment = PrepAllMaterials.createStudioEnvironment(T, renderer);
+  scene.environmentIntensity = 0.78;
+  scene.background = PrepAllMaterials.createStudioBackdrop(T);
+  scene.fog = new T.Fog(0x070d16, 2600, 6200);
+  const mats = PrepAllMaterials.createMaterialLibrary(T);
+
+  // Studio WebGL2 post-processing (Depth SSAO + soft emissive bloom + AgX + FXAA)
+  const postFx = PrepAllPostFX.createPostFX(T, renderer);
+
+  // Low-distortion telephoto PerspectiveCamera (FOV 28° — product photography proportion with true depth)
+  const FOV = 28;
+  const HALF_TAN_Y = Math.tan(T.MathUtils.degToRad(FOV * 0.5));
+  const camera = new T.PerspectiveCamera(FOV, 1.6, 12, 9500);
+  const controls = new T.OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.maxPolarAngle = Math.PI * 0.475;
+  controls.minDistance = 160;
+  controls.maxDistance = 4200;
+
+  function fitDist(boxW, boxH, margin = 1.08) {
+    const aspect = Math.max(0.5, camera.aspect || 1.6);
+    const dv = (boxH * margin) / (2 * HALF_TAN_Y);
+    const dh = (boxW * margin) / (2 * HALF_TAN_Y * aspect);
+    return Math.max(dv, dh);
   }
-  const grain = new T.DataTexture(grainBytes, 64, 64);
-  grain.wrapS = grain.wrapT = T.RepeatWrapping;
-  grain.repeat.set(3, 3);
-  grain.needsUpdate = true;
-  const metals = new Set([
-    0x9aadb7, 0xc7cece, 0x898e91, 0xa5abad, 0x686b6c, 0x757878, 0xb7824d,
-    0x697888,
-  ]);
-  function material(color) {
-    if (!mat.has(color))
-      mat.set(
-        color,
-        new T.MeshStandardMaterial({
-          color,
-          roughness: metals.has(color) ? 0.43 : 0.68,
-          metalness: metals.has(color) ? 0.69 : 0.14,
-          roughnessMap: grain,
-        }),
-      );
-    return mat.get(color);
-  }
-  function box(parent, x, y, z, w, h, d, color) {
-    const m = new T.Mesh(new T.BoxGeometry(w, h, d), material(color));
+
+  // Studio 3-point lighting rig (warm-neutral key + crisp ice-cyan rim + deep slate floor bounce)
+  const keyLight = new T.DirectionalLight(0xfffaf3, 1.75);
+  keyLight.position.set(-240, 1080, 620);
+  keyLight.target.position.set(360, 110, 150);
+  scene.add(keyLight.target);
+  keyLight.castShadow = true;
+  Object.assign(keyLight.shadow.camera, {
+    left: -660,
+    right: 660,
+    top: 640,
+    bottom: -640,
+    near: 120,
+    far: 2400,
+  });
+  keyLight.shadow.mapSize.set(2048, 2048);
+  keyLight.shadow.bias = -0.0004;
+  keyLight.shadow.normalBias = 0.55;
+
+  const rimLight = new T.DirectionalLight(0x7ee8ff, 0.96);
+  rimLight.position.set(780, 720, -680);
+  rimLight.target.position.set(360, 140, 140);
+  scene.add(rimLight.target);
+
+  const hemiFill = new T.HemisphereLight(0xdceeff, 0x1b293b, 0.44);
+  scene.add(keyLight, rimLight, hemiFill);
+
+  const root = new T.Group();
+  scene.add(root);
+
+  function boxMat(parent, x, y, z, w, h, d, mat) {
+    const m = new T.Mesh(new T.BoxGeometry(w, h, d), mat);
     parent.add(m);
     m.position.set(x, y, z);
     return m;
   }
-  const light = new T.DirectionalLight(0xffffff, 2.25);
-  light.position.set(-180, 900, 480);
-  light.target.position.set(330, 45, 140);
-  scene.add(light.target);
-  light.castShadow = true;
-  Object.assign(light.shadow.camera, {
-    left: -580,
-    right: 580,
-    top: 540,
-    bottom: -540,
-    far: 1800,
-  });
-  light.shadow.mapSize.set(2048, 2048);
-  light.shadow.normalBias = 0.45;
-  scene.add(light, new T.HemisphereLight(0xffffff, 0x98abbb, 2));
-  const root = new T.Group();
-  scene.add(root);
-  const equipment = createEquipmentAppearance(T, scene, renderer, root, box);
-  const charcoal = 0x354752,
-    steel = 0x9aadb7,
-    ice = 0xd4e0e5,
-    mint = 0x2caf9b;
-  // Schematic frame in world millimetres. Axes are attached in travel order.
+
+  const equipment = createEquipmentAppearance(T, scene, renderer, root, mats);
+
+  // Schematic frame bounds in world millimetres
   const left = -85,
     right = 825,
     rear = -182,
     front = 465;
-  const railY = 338 + model.gantryLift,
-    midX = (left + right) / 2,
-    midZ = (rear + front) / 2;
-  // Lane tops and the chassis floor share Y=0. Fixed floor strips fill
-  // the margins outside the four removable panels.
+  const railY = 338 + model.gantryLift;
+  const bounds = { left, right, rear, front, railY };
+
+  // Fixed deck floor margin strips outside the four removable drawer lanes
   const laneCenters = Object.keys(DEVICE.slots)
-    .filter(key => key.endsWith('-1')).map(key => model.center(key)[0]);
-  const margins = [[left - 19, Math.min(...laneCenters) - 71],
-    [Math.max(...laneCenters) + 71, right + 19]];
-  for (const [start, end] of margins)
-    box(root, (start + end) / 2, -3, 183, end - start, 6, 686, steel);
-  // Support both moving bridges from the upper frame behind the door opening.
-  const gantryRails = [rear, front];
-  for (const x of [left, right]) {
-    box(root, x, railY / 2, rear, 22, railY, 22, steel);
-    box(root, x, railY, midZ, 22, 20, front - rear - 22, charcoal);
+    .filter((key) => key.endsWith("-1"))
+    .map((key) => model.center(key)[0]);
+  const margins = [
+    [left - 19, Math.min(...laneCenters) - 71],
+    [Math.max(...laneCenters) + 71, right + 19],
+  ];
+  for (const [start, end] of margins) {
+    boxMat(root, (start + end) / 2, -3, 183, end - start, 6, 686, mats.deckPlate);
   }
-  for (const z of gantryRails) {
-    box(root, midX, railY, z, right - left + 24, 20, 22, charcoal);
-    box(root, midX, railY + 11, z, right - left, 4, 13, steel);
-  }
-  function makeBridge() {
-    const bridge = new T.Group();
-    root.add(bridge);
-    for (const z of gantryRails)
-      box(bridge, 0, railY + 19, z, 32, 15, 32, steel);
-    box(bridge, 0, railY + 33, midZ, 21, 21, front - rear + 22, charcoal);
-    const slide = new T.Group();
-    bridge.add(slide);
-    box(slide, 0, railY + 33, 0, 30, 31, 39, steel);
-    return { bridge, slide };
-  }
-  const flexAxis = { bridge: new T.Group(), slide: new T.Group() };
-  root.add(flexAxis.bridge);
-  flexAxis.bridge.add(flexAxis.slide);
-  for (const z of gantryRails)
-    box(flexAxis.bridge, 0, railY + 17, z, 44, 12, 40, steel);
-  const gripAxis = makeBridge();
+
+  // Industrial anodized gantry frame with chrome guideways & articulated drag chain
+  PrepAllRobotics.buildGantryFrame(T, mats, root, bounds);
+
   const picks = [],
     itemGroups = {},
-    wellGfx = {},
-    rackGfx = {};
-  let movePcrLid, plateGroup;
+    wellGfx = {};
+  let movePcrLid = () => {},
+    shakeStage = null,
+    plateGroup;
+
   function label(parent, name, x, y, z) {
     const c = document.createElement("canvas");
-    c.width = 128;
-    c.height = 48;
+    c.width = 160;
+    c.height = 56;
     const ctx = c.getContext("2d");
-    ctx.fillStyle = "#183641";
-    ctx.fillRect(0, 0, 128, 48);
-    ctx.fillStyle = "white";
-    ctx.font = "bold 32px monospace";
+    ctx.fillStyle = "rgba(18, 36, 48, 0.88)";
+    ctx.beginPath();
+    ctx.roundRect(4, 4, 152, 48, 12);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(160, 210, 228, 0.45)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = "#f4f9fc";
+    ctx.font = "700 30px ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.textAlign = "center";
-    ctx.fillText(name, 64, 34);
+    ctx.textBaseline = "middle";
+    ctx.fillText(name, 80, 29);
     const texture = new T.CanvasTexture(c);
+    texture.colorSpace = T.SRGBColorSpace;
     const sprite = new T.Sprite(
-      new T.SpriteMaterial({ map: texture, depthTest: false }),
+      new T.SpriteMaterial({ map: texture, depthTest: false, transparent: true }),
     );
     sprite.position.set(x, y, z);
-    sprite.scale.set(35, 13, 1);
-    sprite.renderOrder = 3;
+    sprite.scale.set(36, 13, 1);
+    sprite.renderOrder = 6;
     sprite.onBeforeRender = () => {
-      sprite.material.opacity = equipment.body.visible ? 0 : 1;
+      sprite.material.opacity = equipment.body.visible ? 0 : 0.92;
     };
-    sprite.material.transparent = true;
     parent.add(sprite);
   }
+
+  // 4 Slide-out anodized deck lane drawers with brushed aluminum pull tabs
   const drawers = new Map();
   const handles = [];
-  const laneOf = slot => drawers.get(slot.split('-')[0]);
+  const laneOf = (slot) => drawers.get(slot.split("-")[0]);
   for (const key of Object.keys(DEVICE.slots)) {
-    const id = key.split('-')[0];
+    const id = key.split("-")[0];
     if (drawers.has(id)) continue;
     const x = model.center(key)[0];
     const group = new T.Group();
     root.add(group);
     const drawer = { group, target: 0, from: 0, since: 0 };
     drawers.set(id, drawer);
-    const surface = new T.Mesh(new T.PlaneGeometry(142, 686), material(steel));
+
+    const surface = new T.Mesh(new T.PlaneGeometry(142, 686), mats.deckPlate);
     surface.rotation.x = -Math.PI / 2;
     surface.position.set(x, 0, 183);
     group.add(surface);
-    // Only the edge guides remain in the bay when its floor slides forward.
+
+    // Subtle dark recessed lane gap lines & machined edge guide rails
     for (const offset of [-64, 64]) {
-      box(root, x + offset, -8, 172, 10, 6, 708, charcoal);
-      box(group, x + offset, -2.5, 183, 10, 5, 686, steel);
+      boxMat(root, x + offset, -8, 172, 10, 6, 708, mats.anodizedDark);
+      boxMat(group, x + offset, -2.5, 183, 10, 5, 686, mats.brushedSilver);
     }
-    const tag = document.createElement('canvas');
-    tag.width = 160;
-    tag.height = 48;
-    const ink = tag.getContext('2d');
-    ink.fillStyle = '#d4e0e5';
-    ink.fillRect(0, 0, 160, 48);
-    ink.fillStyle = '#172b33';
-    ink.font = 'bold 32px monospace';
-    ink.fillText(`LANE ${id}`, 15, 35);
-    const badge = new T.Mesh(new T.PlaneGeometry(64, 19), new T.MeshBasicMaterial({map: new T.CanvasTexture(tag)}));
+
+    const tag = document.createElement("canvas");
+    tag.width = 192;
+    tag.height = 56;
+    const ink = tag.getContext("2d");
+    ink.fillStyle = "#e6eef3";
+    ink.beginPath();
+    ink.roundRect(2, 2, 188, 52, 8);
+    ink.fill();
+    ink.strokeStyle = "#8a9aa8";
+    ink.lineWidth = 2;
+    ink.stroke();
+    ink.fillStyle = "#1a2b36";
+    ink.font = "700 30px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ink.textAlign = "center";
+    ink.textBaseline = "middle";
+    ink.fillText(`LANE ${id}`, 96, 29);
+    const badgeTex = new T.CanvasTexture(tag);
+    badgeTex.colorSpace = T.SRGBColorSpace;
+    badgeTex.anisotropy = 4;
+    const badge = new T.Mesh(
+      new T.PlaneGeometry(64, 19),
+      new T.MeshStandardMaterial({ map: badgeTex, roughness: 0.45, metalness: 0.08 }),
+    );
     badge.rotation.x = -Math.PI / 2;
-    badge.position.set(x, 0.1, 503);
+    badge.position.set(x, 0.15, 503);
     group.add(badge);
-    // A single radiused pull tab projects from the leading edge.
+
     const outline = new T.Shape();
-    outline.moveTo(-10, 0);
-    outline.lineTo(-10, 8);
-    outline.absarc(0, 8, 10, Math.PI, 0, true);
-    outline.lineTo(10, 0);
+    outline.moveTo(-11, 0);
+    outline.lineTo(-11, 8);
+    outline.absarc(0, 8, 11, Math.PI, 0, true);
+    outline.lineTo(11, 0);
     outline.closePath();
-    const tab = new T.Mesh(new T.ExtrudeGeometry(outline, {
-      depth: 2, bevelEnabled: true, bevelSize: 0.5, bevelThickness: 0.5,
-    }), material(charcoal));
+    const tab = new T.Mesh(
+      new T.ExtrudeGeometry(outline, {
+        depth: 2.6,
+        bevelEnabled: true,
+        bevelSize: 0.6,
+        bevelThickness: 0.6,
+        bevelSegments: 2,
+      }),
+      mats.anodizedCharcoal,
+    );
     tab.rotation.x = Math.PI / 2;
-    tab.position.set(x, 0, 526);
+    tab.position.set(x, 0.2, 526);
     tab.userData.lane = id;
     group.add(tab);
     handles.push(tab);
   }
-  const drawersOut = () => [...drawers.values()].some(d => d.target || d.group.position.z);
+
+  const drawersOut = () => [...drawers.values()].some((d) => d.target || d.group.position.z);
   function toggleLane(id) {
     if (!equipment.lowerOpen) return;
     const d = drawers.get(id);
@@ -209,587 +229,600 @@ function createDeckScene(host, select) {
     }
     return moved;
   }
+
+  // Build all deck slot modules using PrepAllModules industrial builders
   for (const [key, a] of Object.entries(DEVICE.slots)) {
-    const [x, , z] = model.center(key),
-      kind = model.baseKey(key),
-      h = a.Height;
-    const g = new T.Group();
+    const centerPos = model.center(key);
+    const [x, , z] = centerPos;
+    const kind = model.baseKey(key);
+    const h = a.Height;
+    let g;
+
+    if (["high", "low"].includes(kind)) {
+      g = PrepAllModules.buildPlateCarrier(T, mats, kind, DEVICE.defs[kind], DEVICE.defs.reaction, key);
+    } else if (kind === "trash") {
+      g = PrepAllModules.buildWasteBin(T, mats, a);
+    } else if (kind === "pcr") {
+      const pcr = PrepAllModules.buildBioerPcr(
+        T,
+        mats,
+        a,
+        model.seat(key, "reaction"),
+        centerPos,
+        DEVICE.defs.reaction,
+      );
+      g = pcr.group;
+      movePcrLid = pcr.movePcrLid;
+    } else if (kind === "heat") {
+      const hs = PrepAllModules.buildHeaterShaker(T, mats, a);
+      g = hs.group;
+      shakeStage = hs.shakeStage;
+    } else {
+      g = PrepAllModules.buildTempControl(T, mats, a);
+    }
+
     g.position.set(x, 0, z);
     g.userData.slot = key;
     laneOf(key).group.add(g);
     picks.push(g);
     itemGroups[key] = g;
-    if (["high", "low"].includes(kind)) {
-      const {
-        xDimension: w,
-        yDimension: d,
-        zDimension: height,
-      } = DEVICE.defs[kind].dimensions;
-      const deckSurface =
-        height +
-        DEVICE.defs.reaction.stackingOffsetWithLabware[DEVICE.defs[kind].name]
-          .z;
-      box(g, 0, 7, 0, w, 14, d, 0x4d5152);
-      box(g, 0, deckSurface - 2.5, 0, w - 5, 5, d - 5, 0x686b6c);
-      for (const sx of [-1, 1])
-        for (const sz of [-1, 1]) {
-          const postHeight = deckSurface - 5 - 14;
-          rod(
-            g,
-            sx * (w / 2 - 13),
-            14 + postHeight / 2,
-            sz * (d / 2 - 12),
-            3.3,
-            3.3,
-            postHeight,
-            0xa5abad,
-          );
-          const guideHeight = height - deckSurface,
-            y = deckSurface + guideHeight / 2;
-          box(
-            g,
-            sx * (w / 2 - 4),
-            y,
-            sz * (d / 2 - 10),
-            3,
-            guideHeight,
-            17,
-            0xddb52e,
-          );
-          box(
-            g,
-            sx * (w / 2 - 11),
-            y,
-            sz * (d / 2 - 3.5),
-            17,
-            guideHeight,
-            3,
-            0xddb52e,
-          );
-          rod(
-            g,
-            sx * (w / 2 - 18),
-            deckSurface + 0.25,
-            sz * (d / 2 - 16),
-            1.3,
-            1.3,
-            0.5,
-            0x373c3d,
-          );
-        }
-    } else if (kind === "trash") {
-      for (const side of [-1, 1]) {
-        box(g, side * (a.Length / 2 - 4), h / 2, 0, 7, h, a.Width, charcoal);
-        box(g, 0, h / 2, side * (a.Width / 2 - 4), a.Length, h, 7, charcoal);
-      }
-    } else if (kind === "pcr") {
-      const w = a.Length, d = a.Width;
-      const [seatX, seatY, seatZ] = model.seat(key, "reaction");
-      const cx = seatX - x, cz = seatZ - z;
-      const graphite = 0x37383d, silver = 0xc7cece;
-      const baseH = h * 0.53;
-      box(g, 0, baseH / 2, 0, w, baseH, d, graphite);
-      // Rear housing and open-front plate bed follow Studio's Bioer side view.
-      const housingDepth = d * 0.47;
-      const rearCenter = (housingDepth - d) / 2;
-      box(g, 0, h - 2, rearCenter, w - 2, 4, housingDepth, graphite);
-      box(g, 0, (h + baseH) / 2, -d / 2 + 2, w - 2, h - baseH, 4, graphite);
-      for (const side of [-1, 1])
-        box(g, side * (w / 2 - 3), (h + baseH) / 2, rearCenter, 4, h - baseH, housingDepth, graphite);
-      box(g, 0, baseH + 1, d * 0.235, w - 3, 2, d * 0.53, 0x242529);
-      for (const side of [-1, 1]) {
-        box(g, side * (w / 2 - 3), (baseH + h - 13) / 2, d / 2 - 4, 6, h - 13 - baseH, 8, graphite);
-        for (const [along, height] of [[-0.4,0.2],[0.05,0.07],[0.46,0.07],[-0.39,0.51],[-0.08,0.51]]) {
-          const screw = rod(g, side * w / 2, h * height, d * along, 2.5, 2.5, 1, silver);
-          screw.rotation.z = Math.PI / 2;
-        }
-      }
-      const plate = DEVICE.defs.reaction;
-      const block = new T.Shape();
-      const bw = plate.dimensions.xDimension, bd = plate.dimensions.yDimension;
-      block.moveTo(-bw/2,-bd/2); block.lineTo(bw/2,-bd/2);
-      block.lineTo(bw/2,bd/2); block.lineTo(-bw/2,bd/2); block.closePath();
-      for (const well of Object.values(plate.wells)) {
-        const hole = new T.Path();
-        hole.absarc(well.x - bw/2, well.y - bd/2, well.diameter/2, 0, Math.PI*2, true);
-        block.holes.push(hole);
-      }
-      const thickness = seatY - baseH - 2;
-      const bed = new T.Mesh(new T.ExtrudeGeometry(block, { depth: thickness, bevelEnabled:false, curveSegments:7 }), material(silver));
-      bed.rotation.x = -Math.PI / 2;
-      bed.position.set(cx, seatY - thickness, cz);
-      g.add(bed);
-      const lid = new T.Group();
-      g.add(lid);
-      box(lid, 0, 9, 0, bw+5, 16, bd+6, graphite);
-      box(lid, 0, 0, 0, bw, 2, bd, silver);
-      movePcrLid = open => {
-        lid.position.set(cx, seatY + plate.dimensions.zDimension + 1 + 6*Math.min(1, open*5), cz - Math.max(0,(open-0.2)/0.8)*d*0.52);
-      };
-    } else {
-      const w = a.Length,
-        d = a.Width,
-        platform = kind === "heat" ? h - 17 : h - 5;
-      const shell = 0x464a4c;
-      box(g, 0, 4, 0, w - 8, 8, d - 8, 0x303438);
-      box(g, 0, platform / 2, 0, w - 3, platform - 5, d - 4, shell);
-      const slotMetal = 0x898e91;
-      function ribs(count, x, y, z, spacing, alongZ) {
-        const fins = new T.InstancedMesh(
-          new T.BoxGeometry(
-            alongZ ? 1.7 : 1.5,
-            platform * 0.54,
-            alongZ ? 1.5 : 2,
-          ),
-          material(0x24292c),
-          count,
-        );
-        for (let i = 0; i < count; i++) {
-          const m = new T.Matrix4().makeTranslation(
-            x + (alongZ ? 0 : i * spacing),
-            y,
-            z + (alongZ ? i * spacing : 0),
-          );
-          fins.setMatrixAt(i, m);
-        }
-        g.add(fins);
-      }
-      ribs(27, -w * 0.39, platform * 0.45, d / 2 - 1, (w * 0.78) / 26, false);
-      if (kind === "temp")
-        ribs(18, w / 2 - 1, platform * 0.53, -d * 0.38, (d * 0.76) / 17, true);
-      const plateZ = 0;
-      box(
-        g,
-        0,
-        platform - 1,
-        plateZ,
-        w - 9,
-        5,
-        d - 8,
-        slotMetal,
-      );
-      if (kind === "heat") {
-        box(g, 0, platform - 6, 0, w - 6, 4, d - 6, 0x22282a);
-        for (const side of [-1, 1])
-          for (const end of [-1, 1]) {
-            box(
-              g,
-              side * (w / 2 - 4),
-              platform + 5,
-              end * (d / 2 - 9),
-              3,
-              13,
-              15,
-              0xd4ac49,
-            );
-            box(
-              g,
-              side * (w / 2 - 10),
-              platform + 5,
-              end * (d / 2 - 4),
-              15,
-              13,
-              3,
-              0xd4ac49,
-            );
-          }
-      } else {
-        for (const side of [-1, 1]) {
-          box(g, side * (w / 2 - 5), h - 4, 0, 4, 6, d - 10, 0x414649);
-          box(g, 0, h - 4, side * (d / 2 - 5), w - 10, 6, 4, 0x414649);
-        }
-      }
-    }
     label(g, key, 0, h + 4, a.Width / 2 - 4);
   }
-  const rackTips = new Map();
-  const circle = new T.CylinderGeometry(1, 1, 1, 10),
-    dummy = new T.Object3D();
-  function plate(type, location) {
-    const def = DEVICE.defs[type === "source" ? "reaction" : type],
-      isTip = type === "tips",
-      g = new T.Group();
-    (type === "reaction" ? root : laneOf(location).group).add(g);
-    const [w, h, d] = ["xDimension", "zDimension", "yDimension"].map(
-      (k) => def.dimensions[k],
+
+  // Build source plate, tip rack (with 96 individual translucent filter tips), deepwell stack & reaction plate
+  const sourceBuild = PrepAllModules.buildWellPlate(
+    T,
+    mats,
+    "source",
+    DEVICE.defs.reaction,
+    model.stations.source,
+    model,
+  );
+  const sourcePlate = sourceBuild.group;
+  laneOf(model.stations.source).group.add(sourcePlate);
+  wellGfx.source = sourceBuild.wellGraphic;
+  picks.push(sourcePlate);
+
+  const tipBuild = PrepAllModules.buildTipRack(
+    T,
+    mats,
+    DEVICE.defs.tips,
+    model.stations.tips,
+    model,
+    root,
+  );
+  const tipRack = tipBuild.group;
+  const rackTips = tipBuild.rackTips;
+  laneOf(model.stations.tips).group.add(tipRack);
+  picks.push(tipRack);
+
+  // Slot 1-3: High Carrier (L1) + CNC Aluminum Deepwell Adapter D (L2) + 1.3 mL Deepwell Plate (L3)
+  let deepAdapterGroup = null,
+    deepPlateGroup = null;
+  if (DEVICE.defs.deepAdapter && DEVICE.defs.deepPlate && model.stations.deep) {
+    const loc = model.stations.deep;
+    const dw = PrepAllModules.buildDeepwellStack(
+      T,
+      mats,
+      DEVICE.defs.deepAdapter,
+      DEVICE.defs.deepPlate,
+      loc,
+      model,
     );
-    if (isTip) {
-      const top = h - 5;
-      box(g, 0, 2, 0, w, 4, d, 0x139a97);
-      for (const side of [-1, 1]) {
-        box(g, side * (w / 2 - 1.5), top / 2, 0, 3, top, d, 0x21afaa);
-        box(g, 0, top / 2, side * (d / 2 - 1.5), w, top, 3, 0x21afaa);
-      }
-      const sheet = new T.Shape();
-      sheet.moveTo(-w / 2, -d / 2);
-      sheet.lineTo(w / 2, -d / 2);
-      sheet.lineTo(w / 2, d / 2);
-      sheet.lineTo(-w / 2, d / 2);
-      sheet.closePath();
-      const tipLength = def.parameters.tipLength;
-      const profile = [
-        [0.35, -tipLength],
-        [1.35, -32],
-        [2.8, -16],
-        [3.2, -13],
-        [3.2, -2],
-        [3.8, -1.6],
-        [3.8, 0],
-        [2.85, 0],
-        [2.6, -11],
-        [0.18, -tipLength],
-        [0.35, -tipLength],
-      ];
-      const tipPlastic = new T.MeshPhysicalMaterial({ color: 0xe6ebdf, transparent: true, opacity: 0.44, roughness: 0.2, clearcoat: 0.65, depthWrite: false });
-      const tipGeo = new T.LatheGeometry(
-        profile.map(([x, y]) => new T.Vector2(x, y)),
-        20,
-      );
-      for (const [name, well] of Object.entries(def.wells)) {
-        const x = well.x - w / 2,
-          z = d / 2 - well.y;
-        const hole = new T.Path();
-        hole.absarc(x, -z, well.diameter / 2, 0, 2 * Math.PI, true);
-        sheet.holes.push(hole);
-        const tip = new T.Mesh(tipGeo, tipPlastic);
-        root.add(tip);
-        const home = model.well(location, type, name);
-        tip.position.fromArray(home);
-        rackTips.set(name, { tip, home });
-      }
-      const insert = new T.Mesh(
-        new T.ExtrudeGeometry(sheet, {
-          depth: 2,
-          bevelEnabled: false,
-          curveSegments: 6,
-        }),
-        material(0x75ccca),
-      );
-      insert.rotation.x = -Math.PI / 2;
-      insert.position.y = top - 2;
-      g.add(insert);
-      g.position.fromArray(model.seat(location, type));
-      g.userData.slot = location;
-      picks.push(g);
-      return g;
-    }
-    const surface = new T.Shape();
-    surface.moveTo(-w / 2, -d / 2);
-    surface.lineTo(w / 2, -d / 2);
-    surface.lineTo(w / 2, d / 2);
-    surface.lineTo(-w / 2, d / 2);
-    surface.closePath();
-    const keys = Object.keys(def.wells);
-    const plastic = new T.MeshStandardMaterial({
-      color: 0xe6e8e3,
-      roughness: 0.38,
-      metalness: 0.02,
-      side: T.DoubleSide,
+    deepAdapterGroup = dw.adapterGroup;
+    deepPlateGroup = dw.plateGroup;
+    laneOf(loc).group.add(deepAdapterGroup, deepPlateGroup);
+    picks.push(deepAdapterGroup, deepPlateGroup);
+  }
+
+  const reactionBuild = PrepAllModules.buildWellPlate(
+    T,
+    mats,
+    "reaction",
+    DEVICE.defs.reaction,
+    model.stations.reaction,
+    model,
+  );
+  plateGroup = reactionBuild.group;
+  root.add(plateGroup);
+  wellGfx.reaction = reactionBuild.wellGraphic;
+  picks.push(plateGroup);
+
+  // Side-edge 1D barcode sticker on P01 (faces +Z toward gripper scanner when seated in stacker at R=90°)
+  {
+    const bcMesh = new T.Mesh(
+      new T.PlaneGeometry(38, 9.5),
+      new T.MeshStandardMaterial({ map: mats.textures.barcodeReaction, roughness: 0.42, metalness: 0.02 }),
+    );
+    const pDim = DEVICE.defs.reaction.dimensions;
+    bcMesh.rotation.y = -Math.PI / 2;
+    bcMesh.position.set(-pDim.xDimension / 2 + 1.45, pDim.zDimension * 0.52, 0);
+    bcMesh.castShadow = false;
+    plateGroup.add(bcMesh);
+  }
+
+  // Rear 5-bay brushed stainless stacker bank (S-1 ~ S-5)
+  let stackItems = {};
+  if (DEVICE.stacks) {
+    const sb = PrepAllModules.buildStackerBank(
+      T,
+      mats,
+      root,
+      bounds,
+      DEVICE.stacks,
+      DEVICE.stackTypes,
+      DEVICE.defs,
+      label,
+    );
+    stackItems = sb.stackItems;
+    Object.assign(itemGroups, sb.bayGroups);
+    picks.push(...sb.picks);
+  }
+
+  // Industrial Flex-8 Pipettor & Rotating Barcode-Scanning Gripper Assemblies
+  let dirty = true;
+  const flexAxis = PrepAllRobotics.buildFlex8Assembly(
+    T,
+    mats,
+    root,
+    bounds,
+    model,
+    openPrepCabinet,
+    () => { dirty = true; },
+  );
+  const gripAxis = PrepAllRobotics.buildGripperAssembly(
+    T,
+    mats,
+    root,
+    bounds,
+    DEVICE.defs.reaction,
+  );
+  const { flex, shoes, motors = [], spindles, guides, tipLiquids, beamCenter, span } = flexAxis;
+  const { grip, gripMast, fingers, mountX, gripWidth, scannerLedMat, scanBeam, scanLine } = gripAxis;
+
+  // Apply any configured GLB overrides from window.PREPALL_GLB_MANIFEST (zero 404s when empty)
+  if (window.PREPALL_GLB_MANIFEST) {
+    PrepAllModelSlots.applyManifest(T, window.PREPALL_GLB_MANIFEST, () => {
+      dirty = true;
     });
-    const first = def.wells[keys[0]],
-      radius = first.diameter / 2;
-    const boreGeo = new T.LatheGeometry(
-      [
-        [0.2, -first.depth],
-        [radius * 0.7, -first.depth * 0.7],
-        [radius, -0.5],
-        [radius + 0.5, 0],
-        [radius + 0.7, -1],
-      ].map(([r, y]) => new T.Vector2(r, y)),
-      16,
-    );
-    const walls = new T.InstancedMesh(boreGeo, plastic, keys.length);
-    const mesh = new T.InstancedMesh(circle, material(0xffffff), keys.length);
-    keys.forEach((key, i) => {
-      const well = def.wells[key],
-        x = well.x - w / 2,
-        z = d / 2 - well.y,
-        r = well.diameter / 2;
-      const opening = new T.Path();
-      opening.absarc(x, -z, r + 0.35, 0, Math.PI * 2, true);
-      surface.holes.push(opening);
-      walls.setMatrixAt(i, new T.Matrix4().makeTranslation(x, h, z));
-      dummy.position.set(x, h - well.depth + 1, z);
-      dummy.scale.set(r * 0.38, 0.3, r * 0.38);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(i, dummy.matrix);
-      mesh.setColorAt(i, new T.Color(0xb4babb));
-    });
-    const flange = new T.Mesh(
-      new T.ExtrudeGeometry(surface, {
-        depth: 1.3,
-        bevelEnabled: false,
-        curveSegments: 5,
-      }),
-      plastic,
-    );
-    flange.rotation.x = -Math.PI / 2;
-    flange.position.y = h - 1.3;
-    g.add(flange, walls, mesh);
-    for (const side of [-1, 1]) {
-      box(g, side * (w / 2 - 0.7), h / 2, 0, 1.4, h, d, 0xd6d9d7);
-      box(g, 0, h / 2, side * (d / 2 - 0.7), w, h, 1.4, 0xd6d9d7);
-    }
-    wellGfx[type] = { mesh, keys };
-    g.position.fromArray(model.seat(location, type));
-    g.userData.slot = location;
-    picks.push(g);
-    return g;
   }
-  const sourcePlate = plate("source", model.stations.source);
-  const tipRack = plate("tips", model.stations.tips);
-  plateGroup = plate("reaction", model.stations.reaction);
-  const flex = new T.Group(),
-    grip = new T.Group();
-  flexAxis.slide.add(flex);
-  gripAxis.slide.add(grip);
-  const gunmetal = 0x40484a,
-    alloy = 0xc7cece,
-    black = 0x252e31,
-    copper = 0xb7824d;
-  function rod(parent, x, y, z, rTop, rBottom, h, color) {
-    const mesh = new T.Mesh(
-      new T.CylinderGeometry(rTop, rBottom, h, 16),
-      material(color),
-    );
-    mesh.position.set(x, y, z);
-    parent.add(mesh);
-    return mesh;
-  }
-  // The bridge spans cabinet depth. Its carriage and channel spacing both run front to back.
-  const graphite = 0x343738, shaftBlack = 0x17191b;
-  const beam = new T.Group();
-  flexAxis.bridge.add(beam);
-  beam.position.y = model.gantryLift;
-  beam.rotation.y = Math.PI / 2;
-  const span = prepAllCabinet.depth;
-  const beamLeft = -(prepAllCabinet.rear + span);
-  const beamCenter = beamLeft + span / 2;
-  const shellDepth = 108;
-  const shellMid = 17 - shellDepth / 2;
-  box(beam, beamCenter, 363, shellMid, span, 6, shellDepth, graphite);
-  box(beam, beamCenter, 319, 19 - shellDepth, span, 82, 4, graphite);
-  box(beam, beamCenter, 279, shellMid, span, 2, shellDepth, graphite);
-  for (const end of [beamLeft + 2, beamLeft + span - 2])
-    box(beam, end, 319, shellMid, 4, 82, shellDepth, graphite);
-  const endMarkings = new T.TextureLoader().load('assets/hardware/flex-end-markings.jpg', () => { dirty = true; });
-  endMarkings.colorSpace = T.SRGBColorSpace;
-  const endLabel = new T.Mesh(new T.PlaneGeometry(88, 38), new T.MeshBasicMaterial({ map: endMarkings }));
-  endLabel.rotation.y = -Math.PI / 2;
-  endLabel.position.set(beamLeft - 0.15, 307, shellMid);
-  beam.add(endLabel);
-  const face = new T.Shape();
-  face.moveTo(0, 278); face.lineTo(span, 278);
-  face.lineTo(span, 360); face.lineTo(0, 360); face.closePath();
-  for (let col = 0; col < 8; col++) {
-    for (const y of [291, 312, 333]) {
-      const x = (col + 0.5) * span / 8;
-      const slot = new T.Path();
-      slot.absarc(x + 17, y, 4, -Math.PI / 2, Math.PI / 2, false);
-      slot.absarc(x - 17, y, 4, Math.PI / 2, Math.PI * 1.5, false);
-      slot.closePath(); face.holes.push(slot);
-    }
-  }
-  const cheek = new T.Mesh(new T.ExtrudeGeometry(face, {depth: 4, bevelEnabled: false}), material(0x26282a));
-  cheek.position.set(beamLeft, 0, 13);
-  beam.add(cheek);
-  for (const y of [265, 274]) box(beam, beamCenter, y, 7, span, 5, 12, alloy);
-  box(flexAxis.slide, 0, 270 + model.gantryLift, 2, 24, 17, 22, graphite);
-  box(flex, 0, 55, 45, 43, 8, 130, graphite);
-  for (const side of [-1, 1])
-    box(flex, side * 18, 50, 45, 8, 6, 130, alloy);
-  const boardTexture = new T.TextureLoader().load('assets/hardware/flex-board.jpg', () => { dirty = true; });
-  boardTexture.colorSpace = T.SRGBColorSpace;
-  const boardFinish = new T.MeshStandardMaterial({ map: boardTexture, roughness: 0.72 });
-  const shoes = [], spindles = [], guides = [];
-  for (let i = 0; i < 8; i++) {
-    const shoe = new T.Group();
-    flex.add(shoe);
-    shoes.push(shoe);
-    // Mirrored four-channel banks feed one common nozzle centreline.
-    const side = i % 2 === 0 ? -1 : 1;
-    const driveX = side * 18;
-    box(shoe, driveX + side * 3, 30, 0, 4.5, 57, 8.4, shaftBlack);
-    box(shoe, driveX, 31, -2, 6, 50, 3, graphite);
-    const boardX = side * 5;
-    box(shoe, boardX, 30, 0, 5.6, 42, 2, 0x253955);
-    const boardFace = new T.Mesh(new T.PlaneGeometry(5.6, 42), boardFinish);
-    boardFace.position.set(boardX, 30, 1.04);
-    shoe.add(boardFace);
-    box(shoe, boardX, 14, 1.7, 3.6, 2.3, 1.5, alloy);
-    harness(shoe, [[boardX, 14, 2.6], [boardX, 10, 3], [side * 3, 8, 3]], 0.45, 0xaa6031);
-    box(shoe, side * 15.6, 31, 1.5, 2.5, 39, 2, alloy);
-    rod(shoe, side * 11, 42, 0, 3, 3, 16, alloy);
-    rod(shoe, side * 11, 29.5, 0, 3.2, 3.2, 9, graphite);
-    rod(shoe, side * 11, 24, 0, 3, 3, 2, alloy);
-    box(shoe, side * 10, 19, 0, 8, 2.5, 5, copper);
-    rod(shoe, side * 11, 18, 0, 1, 1, 15, copper);
-    box(shoe, side * 15, 45, 0, 10, 3, 7, graphite);
-    box(shoe, driveX / 2, 8, 0, 23, 5, 7.5, graphite);
-    rod(shoe, 0, 6, 0, 3.3, 3.3, 4, shaftBlack);
-    for (const y of [9, 14]) {
-      const screw = rod(shoe, driveX + side * 4.7, y, 0, 1.5, 1.5, 0.65, alloy);
-      screw.rotation.z = Math.PI / 2;
-      const recess = rod(shoe, driveX + side * 5.1, y, 0, 0.6, 0.6, 0.2, graphite);
-      recess.rotation.z = Math.PI / 2;
-    }
-    const spindle = new T.Group();
-    flex.add(spindle);
-    spindles.push(spindle);
-    rod(spindle, 0, 2.5, 0, 2.2, 1.1, 5, alloy);
-    guides.push(rod(flex, 0, 0, 0, 2.9, 2.9, 1, shaftBlack));
-  }
-  // TCP is the centre of the opposing pads. The wrist lies outside the plate.
-  const wristX = 112,
-    mountX = 130;
-  function harness(parent, points, thickness, color) {
-    const curve = new T.CatmullRomCurve3(
-      points.map((v) => new T.Vector3(...v)),
-    );
-    parent.add(
-      new T.Mesh(
-        new T.TubeGeometry(curve, 24, thickness, 6, false),
-        material(color),
-      ),
-    );
-  }
-  const gripWidth = DEVICE.defs.reaction.dimensions.yDimension;
-  box(grip, mountX, 101, 0, 33, 63, 43, shaftBlack);
-  box(grip, wristX - 4, 74, 0, 66, 8, 86, graphite);
-  box(grip, wristX - 8, 67, 0, 56, 5, 119, gunmetal);
-  for (const x of [wristX - 30, wristX + 16]) {
-    box(grip, x, 64, 0, 5, 4, 119, alloy);
-    for (const z of [-34, 34]) rod(grip, x, 78, z, 1.4, 1.4, 1, steel);
-  }
-  harness(grip, [[141,127,14],[149,112,24],[158,95,36],[152,82,41],[137,89,26]],1.8,shaftBlack);
-  box(grip, 145, 116, 22, 5, 3, 5, alloy);
-  box(gripAxis.slide, 0, railY + 9, 0, 28, 34, 33, gunmetal);
-  const gripMast = box(grip, mountX, 0, 0, 14, 1, 15, steel);
-  // The two bent strip fingers straddle the long edges. Only their pads touch.
-  const fingers = [-1, 1].map((side) => {
-    const g = new T.Group();
-    grip.add(g);
-    const shape = new T.Shape();
-    // One bent metal strip, traced from the jaw slide down to the pad.
-    shape.moveTo(128, 65);
-    shape.lineTo(70, 65);
-    shape.quadraticCurveTo(63, 65, 62, 58);
-    shape.lineTo(59, 24);
-    shape.quadraticCurveTo(59, 21, 56, 21);
-    shape.lineTo(28, 21);
-    shape.lineTo(14, 7);
-    shape.lineTo(-17, 7);
-    shape.lineTo(-17, 1);
-    shape.lineTo(17, 1);
-    shape.lineTo(31, 15);
-    shape.lineTo(60, 15);
-    shape.quadraticCurveTo(65, 15, 65, 21);
-    shape.lineTo(68, 56);
-    shape.quadraticCurveTo(68, 59, 72, 59);
-    shape.lineTo(128, 59);
-    shape.closePath();
-    const strip = new T.Mesh(
-      new T.ExtrudeGeometry(shape, {
-        depth: 3.6,
-        bevelEnabled: true,
-        bevelSize: 0.5,
-        bevelThickness: 0.5,
-        bevelSegments: 1,
-      }),
-      material(alloy),
-    );
-    strip.position.z = -1.8;
-    g.add(strip);
-    box(g, wristX - 7, 65, 0, 57, 7, 9, graphite);
-    box(g, 0, 3, 0, 34, 5, 5, steel);
-    box(g, 0, 0, -side * 2, 34, 6, 4, gunmetal);
-    return g;
-  });
+
   let follow = null,
-    focusLast = null;
-  let dirty=true, lastState=null, lastElapsed=-1;
-  controls.addEventListener("change",()=>{dirty=true});
+    focusLast = null,
+    followToolKey = null;
+  let lastState = null,
+    lastElapsed = -1,
+    lastUiSig = "";
   let bankDetail = false;
+  let inMachineView = true;
+  let screenFocused = false;
+  let savedCamera = null;
+  let camAnim = null;
+
+  controls.addEventListener("change", () => {
+    dirty = true;
+  });
+  controls.addEventListener("start", () => {
+    if (camAnim && (camAnim.mode === "view" || camAnim.mode === "follow")) {
+      camAnim = null;
+      controls.maxPolarAngle = Math.PI * 0.475;
+      if (follow && lastState) {
+        const key = follow === "auto" ? lastState.tool : follow;
+        focusLast = getFollowPose(lastState, key, bankDetail).point.clone();
+      }
+      dirty = true;
+    }
+  });
+
+  function getMachinePose() {
+    const target = new T.Vector3(445, 398, 165);
+    const dist = fitDist(1520, 1180, 1.12);
+    const dir = new T.Vector3(0.22, 0.11, 0.969).normalize();
+    return { target, pos: target.clone().addScaledVector(dir, dist) };
+  }
+
+  function getFollowPose(s, key, detail) {
+    const point = new T.Vector3().fromArray(s.arms[key]);
+    if (key === "flex") {
+      point.y = (model.parkHeight + Math.min(...s.nozzleZ)) / 2 + (detail ? 28 : 58);
+      point.z = detail ? point.z + (s.lanes[0] + s.lanes[7]) / 2 : -beamCenter;
+    } else {
+      point.y += 42;
+      point.x += 55;
+    }
+    const dir =
+      key === "flex"
+        ? detail
+          ? new T.Vector3(240, 45, 660).normalize()
+          : new T.Vector3(900, 95, 360).normalize()
+        : new T.Vector3(-245, 205, 500).normalize();
+    const dist = detail
+      ? fitDist(260, 220, 1.15)
+      : key === "flex"
+        ? fitDist(span * 1.12, 540, 1.15)
+        : fitDist(360, 300, 1.12);
+    return { point, pos: point.clone().addScaledVector(dir, dist) };
+  }
+
+  function cancelScreenFocus(silent = false, { restoreControls = true } = {}) {
+    const wasActive =
+      screenFocused || camAnim?.mode === "enter" || camAnim?.mode === "exit";
+    camAnim = null;
+    screenFocused = false;
+    savedCamera = null;
+    if (restoreControls) {
+      controls.maxPolarAngle = Math.PI * 0.475;
+      controls.enabled = true;
+    }
+    renderer.domElement.style.cursor = "";
+    if (wasActive && !silent) onScreenFocus?.("idle");
+  }
+
+  function animateCameraTo({
+    toPos,
+    toTarget,
+    duration = 640,
+    mode = "view",
+    lockControls = false,
+    immediate = false,
+  }) {
+    const reduced =
+      immediate || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      controls.target.copy(toTarget);
+      camera.position.copy(toPos);
+      if (mode === "enter") {
+        controls.maxPolarAngle = Math.PI * 0.56;
+        controls.enabled = false;
+      } else {
+        controls.maxPolarAngle = Math.PI * 0.475;
+        controls.enabled = true;
+      }
+      camera.lookAt(controls.target);
+      camera.updateProjectionMatrix();
+      if (!lockControls || mode !== "enter") controls.update();
+      camAnim = null;
+      dirty = true;
+      if (mode === "enter") {
+        screenFocused = true;
+        onScreenFocus?.("focused", getScreenTransform());
+      } else if (mode === "exit") {
+        if (savedCamera) {
+          equipment.body.visible = savedCamera.bodyVisible;
+          inMachineView = savedCamera.inMachineView;
+        }
+        savedCamera = null;
+        onScreenFocus?.("idle");
+      } else {
+        onScreenFocus?.("transform", getScreenTransform());
+      }
+      return;
+    }
+    controls.maxPolarAngle = Math.max(Math.PI * 0.56, controls.maxPolarAngle);
+    controls.enabled = !lockControls;
+    camAnim = {
+      mode,
+      fromPos: camera.position.clone(),
+      toPos: toPos.clone(),
+      fromTarget: controls.target.clone(),
+      toTarget: toTarget.clone(),
+      since: performance.now(),
+      duration,
+    };
+    dirty = true;
+  }
+
+  function getScreenFocusPose() {
+    const [sx, sy, sz] = equipment.screenPose.center;
+    const { width, height } = equipment.screenPose;
+    // Frame the screen cleanly at ~84% of viewport while keeping the 3D bezel & cabinet rim visible.
+    const dist = fitDist(width, height, 1.18);
+    return {
+      target: new T.Vector3(sx, sy, sz),
+      pos: new T.Vector3(sx, sy, sz + dist),
+    };
+  }
+
+  function getDoorHotspots() {
+    const hidden = {
+      upper: { visible: false },
+      lower: { visible: false },
+      screen: { visible: false },
+    };
+    if (!equipment.body.visible || screenFocused || camAnim) return hidden;
+    const w = host.clientWidth;
+    const h = host.clientHeight;
+    if (!w || !h) return hidden;
+    scene.updateMatrixWorld(true);
+    const camDir = camera.position.clone().sub(controls.target).normalize();
+    if (camDir.z <= 0.05) return hidden;
+    const projectAnchor = (anchor, open) => {
+      const worldPos = new T.Vector3();
+      anchor.getWorldPosition(worldPos);
+      const ndc = worldPos.project(camera);
+      const x = ((ndc.x + 1) / 2) * w;
+      const y = ((1 - ndc.y) / 2) * h;
+      const visible = x > 14 && x < w - 14 && y > 14 && y < h - 14;
+      return { visible, x, y, open };
+    };
+    const lanes = {};
+    if (equipment.lowerOpen) {
+      for (const tab of handles) {
+        const id = tab.userData.lane;
+        const d = drawers.get(id);
+        lanes[id] = projectAnchor(tab, Boolean(d?.target));
+      }
+    }
+    return {
+      upper: projectAnchor(equipment.doorAnchors.upper, equipment.upperOpen),
+      lower: projectAnchor(equipment.doorAnchors.lower, equipment.lowerTargetOpen),
+      screen: projectAnchor(equipment.doorAnchors.screen, false),
+      lanes,
+    };
+  }
+
+  function getScreenTransform() {
+    const doors = getDoorHotspots();
+    if (!equipment.body.visible) return { visible: false, doors };
+    const [cx, cy, cz] = equipment.screenPose.center;
+    const hw = equipment.screenPose.width / 2;
+    const hh = equipment.screenPose.height / 2;
+    const w = host.clientWidth;
+    const h = host.clientHeight;
+    if (!w || !h) return { visible: false, doors };
+    const proj = (x, y, z) => {
+      const v = new T.Vector3(x, y, z).project(camera);
+      return [((v.x + 1) / 2) * w, ((1 - v.y) / 2) * h];
+    };
+    const [x0, y0] = proj(cx - hw, cy + hh, cz);
+    const [x1, y1] = proj(cx + hw, cy + hh, cz);
+    const [x2, y2] = proj(cx - hw, cy - hh, cz);
+    const cross = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
+    if (cross <= 20) return { visible: false, doors };
+    const W = 1024;
+    const H = 656;
+    return {
+      visible: true,
+      doors,
+      matrix: [
+        (x1 - x0) / W,
+        (y1 - y0) / W,
+        (x2 - x0) / H,
+        (y2 - y0) / H,
+        x0,
+        y0,
+      ],
+    };
+  }
+
+  function focusScreen() {
+    if (screenFocused || camAnim?.mode === "enter") return;
+    const prevBodyVisible = equipment.body.visible;
+    const prevInMachineView = inMachineView;
+    follow = null;
+    focusLast = null;
+    followToolKey = null;
+    inMachineView = false;
+    equipment.body.visible = true;
+    savedCamera = {
+      pos: camera.position.clone(),
+      target: controls.target.clone(),
+      bodyVisible: prevBodyVisible,
+      inMachineView: prevInMachineView,
+    };
+    const { pos, target } = getScreenFocusPose();
+    renderer.domElement.style.cursor = "";
+    onScreenFocus?.("entering");
+    animateCameraTo({
+      toPos: pos,
+      toTarget: target,
+      duration: 640,
+      mode: "enter",
+      lockControls: true,
+    });
+  }
+
+  function exitScreen(immediate = false) {
+    if (!screenFocused && camAnim?.mode !== "enter") return;
+    const fallback = getMachinePose();
+    const restore = savedCamera || {
+      target: fallback.target,
+      pos: fallback.pos,
+      bodyVisible: true,
+      inMachineView: true,
+    };
+    savedCamera = restore;
+    screenFocused = false;
+    onScreenFocus?.("exiting");
+    animateCameraTo({
+      toPos: restore.pos,
+      toTarget: restore.target,
+      duration: 540,
+      mode: "exit",
+      lockControls: true,
+      immediate,
+    });
+  }
+
+  function advanceCamera(now) {
+    if (!camAnim) return false;
+    const raw = Math.min(1, (now - camAnim.since) / camAnim.duration);
+    const t = raw < 0.5 ? 4 * raw * raw * raw : 1 - Math.pow(-2 * raw + 2, 3) / 2;
+    camera.position.lerpVectors(camAnim.fromPos, camAnim.toPos, t);
+    controls.target.lerpVectors(camAnim.fromTarget, camAnim.toTarget, t);
+    camera.lookAt(controls.target);
+    camera.updateProjectionMatrix();
+    if (raw >= 1) {
+      const finishedMode = camAnim.mode;
+      camAnim = null;
+      if (finishedMode === "enter") {
+        screenFocused = true;
+        onScreenFocus?.("focused", getScreenTransform());
+      } else if (finishedMode === "exit") {
+        controls.maxPolarAngle = Math.PI * 0.475;
+        controls.enabled = true;
+        if (savedCamera) {
+          equipment.body.visible = savedCamera.bodyVisible;
+          inMachineView = savedCamera.inMachineView;
+        }
+        controls.update();
+        savedCamera = null;
+        onScreenFocus?.("idle");
+      } else {
+        controls.maxPolarAngle = Math.PI * 0.475;
+        controls.enabled = true;
+        controls.update();
+      }
+    }
+    return true;
+  }
+
   function focus(which, detail = false) {
+    cancelScreenFocus(false, { restoreControls: false });
+    inMachineView = false;
     bankDetail = detail;
-    dirty=true;
+    dirty = true;
     equipment.body.visible = false;
     follow = which;
     focusLast = null;
+    followToolKey = null;
+    if (which && lastState) {
+      const key = which === "auto" ? lastState.tool : which;
+      const pose = getFollowPose(lastState, key, detail);
+      followToolKey = key;
+      focusLast = pose.point.clone();
+      animateCameraTo({
+        toPos: pose.pos,
+        toTarget: pose.point,
+        duration: 640,
+        mode: "follow",
+      });
+    }
   }
-  function view(top) {
+
+  function view(top, immediate = false) {
     focus(null);
-    controls.target.set(360, 165, 145);
-    camera.position.set(...(top ? [360, 1300, 420] : [855, 790, 1110]));
-    camera.zoom = 1;
-    camera.lookAt(controls.target);
-    camera.updateProjectionMatrix();
-    controls.update();
+    const toTarget = new T.Vector3(360, 145, 145);
+    const dir = top
+      ? new T.Vector3(0, 1, 0.24).normalize()
+      : new T.Vector3(0.42, 0.56, 0.71).normalize();
+    const dist = fitDist(1140, 820, 1.08);
+    animateCameraTo({
+      toPos: toTarget.clone().addScaledVector(dir, dist),
+      toTarget,
+      duration: 640,
+      mode: "view",
+      immediate,
+    });
   }
-  function viewMachine() {
+
+  function viewMachine(immediate = false) {
     focus(null);
+    inMachineView = true;
     equipment.body.visible = true;
-    controls.target.set(430, 335, 130);
-    camera.position.copy(controls.target).add(new T.Vector3(350, 190, 1500));
-    camera.zoom = Math.min(
-      0.79,
-      Math.max(0.49, (host.clientWidth / host.clientHeight) * 0.64),
-    );
-    camera.lookAt(controls.target);
-    camera.updateProjectionMatrix();
-    controls.update();
+    const { pos, target } = getMachinePose();
+    animateCameraTo({ toPos: pos, toTarget: target, duration: 680, mode: "view", immediate });
   }
-  function viewModules() {
+
+  function viewModules(immediate = false) {
     focus(null);
-    controls.target.set(362, 80, 34);
-    camera.position.copy(controls.target).add(new T.Vector3(-240, 510, 540));
-    camera.zoom = 1.85;
-    camera.updateProjectionMatrix();
-    controls.update();
+    const toTarget = new T.Vector3(368, 66, 52);
+    const dir = new T.Vector3(0.36, 0.62, 0.70).normalize();
+    const dist = fitDist(620, 440, 1.08);
+    animateCameraTo({
+      toPos: toTarget.clone().addScaledVector(dir, dist),
+      toTarget,
+      duration: 640,
+      mode: "view",
+      immediate,
+    });
   }
-  function viewPcr() {
+
+  function viewPcr(immediate = false) {
     focus(null);
     const [x, , z] = model.center(model.stations.pcr);
-    controls.target.set(x, 77, z + laneOf(model.stations.pcr).group.position.z);
-    camera.position.copy(controls.target).add(new T.Vector3(500, 180, 205));
-    camera.zoom = 2.6;
-    camera.updateProjectionMatrix();
-    controls.update();
+    const toTarget = new T.Vector3(x, 70, z + laneOf(model.stations.pcr).group.position.z);
+    const dir = new T.Vector3(0.76, 0.42, 0.50).normalize();
+    const dist = fitDist(340, 260, 1.15);
+    animateCameraTo({
+      toPos: toTarget.clone().addScaledVector(dir, dist),
+      toTarget,
+      duration: 640,
+      mode: "view",
+      immediate,
+    });
   }
-  function viewCarriers() {
+
+  function viewCarriers(immediate = false) {
     focus(null);
     const high = model.center("1-2"),
       low = model.center("1-1");
-    controls.target.set(high[0], 65, (high[2] + low[2]) / 2);
-    camera.position.copy(controls.target).add(new T.Vector3(-390, 290, 340));
-    camera.zoom = 2.8;
-    camera.updateProjectionMatrix();
-    controls.update();
+    const toTarget = new T.Vector3(high[0], 62, (high[2] + low[2]) / 2);
+    const dir = new T.Vector3(-0.62, 0.48, 0.62).normalize();
+    const dist = fitDist(340, 260, 1.12);
+    animateCameraTo({
+      toPos: toTarget.clone().addScaledVector(dir, dist),
+      toTarget,
+      duration: 640,
+      mode: "view",
+      immediate,
+    });
   }
+
+  function viewStacks(immediate = false) {
+    focus(null);
+    const toTarget = new T.Vector3(428, 250, -102);
+    const dir = new T.Vector3(0.32, 0.22, 0.92).normalize();
+    const dist = fitDist(740, 390, 1.1);
+    animateCameraTo({
+      toPos: toTarget.clone().addScaledVector(dir, dist),
+      toTarget,
+      duration: 640,
+      mode: "view",
+      immediate,
+    });
+  }
+
   function resize() {
-    dirty=true;
+    dirty = true;
     const w = host.clientWidth,
       h = host.clientHeight;
+    if (!w || !h) return;
     renderer.setSize(w, h, false);
-    const span = Math.max(880, (950 * h) / w);
-    camera.left = (-span * w) / h / 2;
-    camera.right = -camera.left;
-    camera.top = span / 2;
-    camera.bottom = -span / 2;
-    camera.near = 1;
-    camera.far = 4000;
+    postFx.resize(w, h);
+    camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    if (screenFocused) {
+      const { pos, target } = getScreenFocusPose();
+      camera.position.copy(pos);
+      controls.target.copy(target);
+      camera.lookAt(target);
+      camera.updateProjectionMatrix();
+      onScreenFocus?.("transform", getScreenTransform());
+      return;
+    }
+    if (inMachineView) {
+      const { pos, target } = getMachinePose();
+      if (camAnim?.mode === "view") {
+        camAnim.toPos.copy(pos);
+        camAnim.toTarget.copy(target);
+      } else if (!camAnim) {
+        camera.position.copy(pos);
+        controls.target.copy(target);
+        camera.lookAt(target);
+      }
+    }
+    controls.update();
+    onScreenFocus?.("transform", getScreenTransform());
   }
   new ResizeObserver(resize).observe(host);
   resize();
-  viewMachine();
+  viewMachine(true);
+
   let start;
-  renderer.domElement.onpointerdown = (e) => (start = [e.clientX, e.clientY]);
-  renderer.domElement.onpointerup = (e) => {
-    if (!start || Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 5)
-      return;
-    const r = host.getBoundingClientRect(),
-      ray = new T.Raycaster();
+  function makeRay(e) {
+    const r = host.getBoundingClientRect();
+    const ray = new T.Raycaster();
     ray.setFromCamera(
       new T.Vector2(
         ((e.clientX - r.left) / r.width) * 2 - 1,
@@ -797,51 +830,99 @@ function createDeckScene(host, select) {
       ),
       camera,
     );
+    return ray;
+  }
+  renderer.domElement.onpointermove = (e) => {
+    if (!equipment.body.visible || screenFocused || camAnim) {
+      if (renderer.domElement.style.cursor) renderer.domElement.style.cursor = "";
+      return;
+    }
+    const ray = makeRay(e);
+    const hitScreen = ray.intersectObjects(equipment.screenTargets, false)[0];
+    const hitHandle = equipment.lowerOpen && ray.intersectObjects(handles, false)[0];
+    renderer.domElement.style.cursor = hitScreen || hitHandle ? "pointer" : "";
+  };
+  renderer.domElement.onpointerdown = (e) => (start = [e.clientX, e.clientY]);
+  renderer.domElement.onpointerup = (e) => {
+    if (!start || Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 5) return;
+    if (camAnim) return;
+    if (screenFocused) {
+      const ray = makeRay(e);
+      if (!ray.intersectObjects(equipment.screenTargets, false)[0]) exitScreen();
+      return;
+    }
+    const ray = makeRay(e);
+    if (equipment.body.visible) {
+      const screenHit = ray.intersectObjects(equipment.screenTargets, false)[0];
+      if (screenHit) {
+        focusScreen();
+        return;
+      }
+    }
     if (equipment.body.visible && equipment.lowerOpen) {
       const hit = ray.intersectObjects(handles)[0];
-      if (hit && ray.intersectObjects(root.children, true).find(h => h.object.isMesh && h.object.visible)?.object === hit.object) toggleLane(hit.object.userData.lane);
+      if (
+        hit &&
+        ray.intersectObjects(root.children, true).find((h) => h.object.isMesh && h.object.visible)
+          ?.object === hit.object
+      )
+        toggleLane(hit.object.userData.lane);
     }
     let hit = ray.intersectObjects(picks, true)[0]?.object;
     while (hit && !hit.userData.slot) hit = hit.parent;
     if (hit && !equipment.body.visible) select(hit.userData.slot);
   };
+
+  // Enable cast/receive shadows on solid meshes (preserve opt-outs on glass, stickers, tips & floor)
   root.traverse((obj) => {
     if (obj.isMesh) {
-      obj.castShadow = true;
-      obj.receiveShadow = true;
+      if (obj.castShadow !== false && !obj.material?.transparent) obj.castShadow = true;
+      if (obj.receiveShadow !== false && !obj.material?.transparent) obj.receiveShadow = true;
     }
   });
-  const preview = document.getElementById('stackModel');
-  const previewContext = preview.getContext('2d');
+
+  // Offscreen orthographic slot-stack preview renderer (unchanged API)
+  const preview = document.getElementById("stackModel");
+  const previewContext = preview.getContext("2d");
   const previewCamera = new T.OrthographicCamera(-1, 1, 1, -1, 1, 2000);
   previewCamera.layers.set(1);
-  scene.traverse(obj => { if (obj.isLight) obj.layers.enable(1); });
-  let inspectedSlot = model.stations.reaction, previewKey = '';
+  scene.traverse((obj) => {
+    if (obj.isLight) obj.layers.enable(1);
+  });
+  let inspectedSlot = model.stations.reaction,
+    previewKey = "";
   function inspectSlot(key) {
     if (inspectedSlot === key) return;
     inspectedSlot = key;
     dirty = true;
   }
-  const expandedCanvas = document.getElementById('expandedStack');
-  const expandedContext = expandedCanvas.getContext('2d');
-  let expandedOpen = false, separation = 1, expandedKey = '';
+  const expandedCanvas = document.getElementById("expandedStack");
+  const expandedContext = expandedCanvas.getContext("2d");
+  let expandedOpen = false,
+    separation = 1,
+    expandedKey = "";
   function setSeparation(fraction) {
     separation = fraction;
-    expandedKey = '';
+    expandedKey = "";
     dirty = true;
   }
   function setExpanded(open) {
     expandedOpen = open;
-    expandedKey = '';
+    expandedKey = "";
     dirty = true;
   }
+
   function drawSlotPreview(s, expanded = false) {
     const key = inspectedSlot;
     const isTips = key === model.stations.tips;
-    const occupied = s.plate === key;
-    const signature = JSON.stringify([key, occupied, isTips && s.removed,
+    const occupied = s.plate === key || model.parseStackLoc(s.plate)?.bay === key;
+    const signature = JSON.stringify([
+      key,
+      occupied,
+      isTips && s.removed,
       key === model.stations.pcr && s.lid,
-      (occupied || key === model.stations.source) && s.channels.map(c => [c.src,c.dst])]);
+      (occupied || key === model.stations.source) && s.channels.map((c) => [c.src, c.dst]),
+    ]);
     if (expanded) {
       if (expandedKey === signature) return;
       expandedKey = signature;
@@ -849,85 +930,208 @@ function createDeckScene(host, select) {
       if (previewKey === signature) return;
       previewKey = signature;
     }
+    const isStackBay = model.isStack(key);
+    const stackPlateHere = isStackBay && model.parseStackLoc(s.plate)?.bay === key;
     const objects = [itemGroups[key]];
-    if (key === model.stations.source) objects.push(sourcePlate);
-    if (isTips) {
-      objects.push(tipRack);
-      for (const [well, {tip}] of rackTips) if (!s.removed.includes(well)) objects.push(tip);
+    if (stackPlateHere) objects.push(plateGroup);
+    if (!isStackBay) {
+      if (key === model.stations.source) objects.push(sourcePlate);
+      if (key === model.stations.deep && deepAdapterGroup && deepPlateGroup) {
+        objects.push(deepAdapterGroup, deepPlateGroup);
+      }
+      if (isTips) {
+        objects.push(tipRack);
+        for (const [well, { tip }] of rackTips)
+          if (!s.removed.includes(well)) objects.push(tip);
+      }
+      if (occupied) objects.push(plateGroup);
     }
-    if (occupied) objects.push(plateGroup);
-    // The independent tip meshes travel with their rack as a single layer.
-    const overlays = expanded ? objects.slice(1) : [];
-    const restY = overlays.map(obj => obj.position.y);
+    const overlays = expanded && !isStackBay ? objects.slice(1) : [];
+    const restY = overlays.map((obj) => obj.position.y);
     const lift = 75 * separation;
-    overlays.forEach((obj, i) => { const layer = obj === plateGroup && (isTips || key === model.stations.source) ? 2 : 1;
-      obj.position.y = restY[i] + layer * lift; });
+    overlays.forEach((obj, i) => {
+      const layer =
+        obj === deepPlateGroup ||
+        (obj === plateGroup && (isTips || key === model.stations.source))
+          ? 2
+          : 1;
+      obj.position.y = restY[i] + layer * lift;
+    });
+    const bayItems =
+      expanded && isStackBay
+        ? [
+            ...(stackItems[key] || []).map(({ group }) => ({ group, restZ: group.position.z })),
+            ...(stackPlateHere ? [{ group: plateGroup, restZ: plateGroup.position.z }] : []),
+          ]
+        : [];
+    bayItems.forEach(({ group, restZ }) => {
+      group.position.z = restZ + 68 * separation;
+    });
     const viewport = renderer.getViewport(new T.Vector4());
     const meshes = [];
     try {
       scene.updateMatrixWorld(true);
-      const bounds = new T.Box3();
-      for (const group of objects) group.traverse(mesh => {
-        if (!mesh.isMesh) return;
-        meshes.push(mesh);
-        mesh.layers.enable(1);
-        bounds.expandByObject(mesh);
-      });
-      const size = bounds.getSize(new T.Vector3());
-      const target = bounds.getCenter(new T.Vector3());
-      const half = Math.max(size.y * 0.86 + (size.x + size.z) * 0.19,
-        (size.x + size.z) * 0.32) * 0.65;
-      previewCamera.position.copy(target).add(new T.Vector3(380,285,460));
+      const boundsBox = new T.Box3();
+      for (const group of objects)
+        group.traverse((mesh) => {
+          if (!mesh.isMesh) return;
+          meshes.push(mesh);
+          mesh.layers.enable(1);
+          boundsBox.expandByObject(mesh);
+        });
+      const size = boundsBox.getSize(new T.Vector3());
+      const target = boundsBox.getCenter(new T.Vector3());
+      const half =
+        Math.max(size.y * 0.86 + (size.x + size.z) * 0.19, (size.x + size.z) * 0.32) * 0.65;
+      previewCamera.position
+        .copy(target)
+        .add(isStackBay ? new T.Vector3(310, 210, 490) : new T.Vector3(380, 285, 460));
       previewCamera.lookAt(target);
-      previewCamera.top = half; previewCamera.bottom = -half;
-      previewCamera.right = half * 4/3; previewCamera.left = -previewCamera.right;
+      previewCamera.top = half;
+      previewCamera.bottom = -half;
+      previewCamera.right = (half * 4) / 3;
+      previewCamera.left = -previewCamera.right;
       previewCamera.updateProjectionMatrix();
-      const w = Math.min(viewport.z, viewport.w * 4/3), h = w * 3/4;
+      const w = Math.min(viewport.z, (viewport.w * 4) / 3),
+        h = (w * 3) / 4;
+      renderer.setRenderTarget(null);
       renderer.setViewport(0, 0, w, h);
       renderer.render(scene, previewCamera);
       const ratio = renderer.getPixelRatio();
       const context = expanded ? expandedContext : previewContext;
-      context.drawImage(renderer.domElement, 0, renderer.domElement.height-h*ratio, w*ratio, h*ratio, 0, 0, context.canvas.width, context.canvas.height);
+      context.drawImage(
+        renderer.domElement,
+        0,
+        renderer.domElement.height - h * ratio,
+        w * ratio,
+        h * ratio,
+        0,
+        0,
+        context.canvas.width,
+        context.canvas.height,
+      );
     } finally {
       renderer.setViewport(viewport);
-      meshes.forEach(mesh => mesh.layers.disable(1));
-      overlays.forEach((obj, i) => { obj.position.y = restY[i]; });
+      meshes.forEach((mesh) => mesh.layers.disable(1));
+      overlays.forEach((obj, i) => {
+        obj.position.y = restY[i];
+      });
+      bayItems.forEach(({ group, restZ }) => {
+        group.position.z = restZ;
+      });
     }
   }
+
+  const dummy = new T.Object3D();
   let prev = "";
-  function update(s) {
-    const doorMoved = equipment.advanceDoor(performance.now());
-    const drawerMoved = advanceDrawers(performance.now());
-    if (!dirty && !drawerMoved && !doorMoved && s===lastState && s.elapsed===lastElapsed) return;
-    lastState=s; lastElapsed=s.elapsed;
-    if (equipment.body.visible) equipment.update(s);
+  let paused = false;
+  function setPaused(flag) {
+    paused = Boolean(flag);
+    if (!paused) dirty = true;
+  }
+
+  function update(s, uiState = null) {
+    if (paused) return;
+    const now = performance.now();
+    const doorMoved = equipment.advanceDoor(now);
+    const drawerMoved = advanceDrawers(now);
+    if (follow) {
+      const key = follow === "auto" ? s.tool : follow;
+      const pose = getFollowPose(s, key, bankDetail);
+      if (!followToolKey || key !== followToolKey) {
+        followToolKey = key;
+        focusLast = pose.point.clone();
+        animateCameraTo({
+          toPos: pose.pos,
+          toTarget: pose.point,
+          duration: 640,
+          mode: "follow",
+        });
+      } else if (camAnim?.mode === "follow") {
+        camAnim.toTarget.copy(pose.point);
+        camAnim.toPos.copy(pose.pos);
+        focusLast = pose.point.clone();
+      }
+    }
+    const camMoved = advanceCamera(now);
+    const damped = !camAnim && controls.enabled && controls.update();
+    const uiSig = uiState
+      ? `${uiState.playing}|${uiState.theme}|${uiState.hoodOn}|${uiState.uvOn}|${uiState.lightOn}|${uiState.muted}|${uiState.activeTab}`
+      : "";
+    const uiChanged = uiSig !== lastUiSig;
+    if (
+      !dirty &&
+      !damped &&
+      !drawerMoved &&
+      !doorMoved &&
+      !camMoved &&
+      !uiChanged &&
+      s === lastState &&
+      s.elapsed === lastElapsed
+    )
+      return;
+    lastState = s;
+    lastElapsed = s.elapsed;
+    lastUiSig = uiSig;
+
+    if (equipment.body.visible) equipment.update(s, uiState || undefined);
+
     const [fx, , fy] = s.arms.flex;
     flexAxis.bridge.position.x = fx;
     flexAxis.slide.position.z = fy;
     flex.position.set(0, model.parkHeight, 0);
+
     const [gx, gz, gy] = s.arms.grip;
-    gripAxis.bridge.position.x = gx + mountX;
-    gripAxis.slide.position.z = gy;
-    grip.position.set(-mountX, gz, 0);
-    const mastTop = railY + 12 - gz;
-    gripMast.position.y = (mastTop + 120) / 2;
-    gripMast.scale.y = mastTop - 120;
-    for (const [i, c] of s.channels.entries()) {
-      shoes[i].position.z = s.lanes[i];
-      spindles[i].position.set(0, s.nozzleZ[i] - model.parkHeight, s.lanes[i]);
+    const gr = s.gripR || 0;
+    const cosR = Math.cos(gr),
+      sinR = Math.sin(gr);
+    gripAxis.bridge.position.x = gx + mountX * cosR;
+    gripAxis.slide.position.z = gy - mountX * sinR;
+    grip.position.set(-mountX * cosR, gz, mountX * sinR);
+    grip.rotation.y = gr;
+
+    scanBeam.visible = scanLine.visible = Boolean(s.scanning);
+    scannerLedMat.color.setHex(s.scanning ? 0x35e87a : 0xff5a2b);
+    scannerLedMat.emissive.setHex(s.scanning ? 0x22e870 : 0xff4518);
+    if (s.scanning) {
+      const pulse = 0.2 + 0.14 * Math.abs(Math.sin(s.elapsed * 14));
+      scanBeam.material.opacity = pulse;
+      scanLine.position.y = 6 + Math.sin(s.elapsed * 12) * 2.5;
     }
+
+    const mastTop = railY + 22 - gz;
+    gripMast.position.y = (mastTop + 120) / 2;
+    gripMast.scale.y = Math.max(10, mastTop - 120);
+
+    for (const [i, c] of s.channels.entries()) {
+      const zDrop = s.nozzleZ[i] - model.parkHeight;
+      shoes[i].position.set(0, 0, s.lanes[i]);
+      if (motors[i]) motors[i].position.set(0, 0, s.lanes[i]);
+      spindles[i].position.set(0, zDrop, s.lanes[i]);
+      const tl = tipLiquids[i];
+      if (tl) {
+        const hasLiq = Boolean(c.tip && c.liquid > 0);
+        tl.visible = hasLiq;
+        if (hasLiq) {
+          const frac = Math.max(0.18, Math.min(1, c.liquid / 80));
+          tl.scale.set(0.65 + 0.35 * frac, frac, 0.65 + 0.35 * frac);
+        }
+      }
+    }
+
     const { tipLength, tipOverlap } = DEVICE.defs.tips.parameters;
     for (const { tip, home } of rackTips.values()) {
       tip.position.fromArray(home);
       tip.position.z += laneOf(model.stations.tips).group.position.z;
       tip.rotation.z = 0;
     }
-    for (const [i, c] of s.channels.entries())
+    for (const [i, c] of s.channels.entries()) {
       if (c.tip) {
         rackTips
           .get(c.tipWell)
           .tip.position.set(fx, s.nozzleZ[i] + tipOverlap, fy + s.lanes[i]);
       }
+    }
     for (const dropped of s.discardedTips) {
       const mesh = rackTips.get(s.channels[dropped.index].tipWell).tip;
       const angle = dropped.progress * Math.PI * 0.43;
@@ -941,49 +1145,54 @@ function createDeckScene(host, select) {
       mesh.rotation.z = angle;
     }
     for (const [i, g] of spindles.entries()) {
-      const lower = g.position.y + 5,
-        upper = 6;
-      guides[i].position.set(0, (lower + upper) / 2, g.position.z);
-      guides[i].scale.y = upper - lower;
+      // Solid matte-black rectangular Z-slide shaft extending cleanly from stationary hanging CNC housing (y = +18) down to lowered nozzle collar (g.position.y + 12)
+      const shaftBot = g.position.y + 12;
+      const shaftTop = 18;
+      if (g.position.y < -1 && shaftBot < shaftTop) {
+        guides[i].visible = true;
+        guides[i].position.set(0, (shaftBot + shaftTop) / 2, g.position.z);
+        guides[i].scale.y = Math.max(1, shaftTop - shaftBot);
+      } else {
+        guides[i].visible = false;
+      }
     }
     for (let i = 0; i < 2; i++) {
       const side = i ? 1 : -1;
-      fingers[i].position.set(0, 0, side * (gripWidth / 2 + 4 + s.jaw * 10));
+      fingers[i].position.set(0, 0, side * (gripWidth / 2 + 4 + s.jaw * 4));
     }
+
     const focusedTool = follow === "auto" ? s.tool : follow;
     gripAxis.bridge.visible = focusedTool !== "flex";
     flexAxis.bridge.visible = focusedTool !== "grip";
-    if (follow) {
+
+    if (follow && !camAnim) {
       const key = follow === "auto" ? s.tool : follow;
-      const point = new T.Vector3().fromArray(s.arms[key]);
-      if (key === "flex")
-        { point.y = (model.parkHeight + Math.min(...s.nozzleZ)) / 2 + 38; point.z = bankDetail ? point.z + (s.lanes[0] + s.lanes[7]) / 2 : -beamCenter; }
-      else {
-        point.y += 40;
-        point.x += 55;
-      }
-      
-      if (!focusLast) {
-        controls.target.copy(point);
-        camera.position
-          .copy(point)
-          .add(
-            key === "flex"
-              ? (bankDetail ? new T.Vector3(220, 35, 660) : new T.Vector3(950, 140, 250))
-              : new T.Vector3(-245, 205, 500),
-          );
-        camera.zoom = bankDetail ? 4 : key === "flex" ? Math.min(1.75, (camera.right - camera.left) / (span * 1.12)) : 2.8;
-        camera.updateProjectionMatrix();
-      } else {
+      const { point } = getFollowPose(s, key, bankDetail);
+      if (focusLast) {
         const delta = point.clone().sub(focusLast);
         controls.target.add(delta);
         camera.position.add(delta);
+        controls.update();
       }
-      controls.update();
       focusLast = point;
     }
+
     movePcrLid(s.lid);
-    plateGroup.userData.slot = s.plate;
+
+    // Orbital shake animation on heater-shaker stage & seated plate
+    let shakeDx = 0,
+      shakeDz = 0;
+    if (s.rpm > 0) {
+      const amp = Math.min(2.2, s.rpm / 320);
+      shakeDx = Math.sin(s.elapsed * 32) * amp;
+      shakeDz = Math.cos(s.elapsed * 32) * amp;
+    }
+    if (shakeStage) {
+      shakeStage.position.set(shakeDx, 0, shakeDz);
+    }
+
+    const stackLoc = model.parseStackLoc(s.plate);
+    plateGroup.userData.slot = stackLoc ? stackLoc.bay : s.plate;
     const p =
       s.plate === "grip"
         ? [
@@ -991,66 +1200,109 @@ function createDeckScene(host, select) {
             Math.max(s.plateSupportY, s.arms.grip[1] - s.gripHeight),
             s.arms.grip[2],
           ]
-        : model.seat(s.plate, "reaction");
+        : model.locationSeat(s.plate, "reaction");
     plateGroup.position.fromArray(p);
-    if (s.plate !== "grip") plateGroup.position.z += laneOf(s.plate).group.position.z;
-    if (s.plate === model.stations.heat)
-      plateGroup.position.x += (Math.sin(s.elapsed * 30) * s.rpm) / 240;
+    plateGroup.rotation.y = s.plate === "grip" ? gr : stackLoc ? Math.PI / 2 : 0;
+    if (s.plate !== "grip" && !stackLoc)
+      plateGroup.position.z += laneOf(s.plate).group.position.z;
+    if (s.plate === model.stations.heat && s.rpm > 0) {
+      plateGroup.position.x += shakeDx;
+      plateGroup.position.z += shakeDz;
+    }
+
+    // Update sculpted concave-meniscus well liquids
     const sig = JSON.stringify([
       s.removed,
       s.channels.map((c) => [c.sourceWell, c.destWell, c.src, c.dst]),
     ]);
     if (sig !== prev) {
       prev = sig;
+      const def = DEVICE.defs.reaction;
       for (const [k, { mesh, keys }] of Object.entries(wellGfx)) {
         keys.forEach((well, i) => {
-          let color = 0xb4babb;
-          if (k === "tips")
-            color = s.removed.includes(well) ? 0x344c58 : 0xe5f2f0;
-          else if (
-            s.channels.some((c) =>
-              k === "source"
-                ? c.sourceWell === well && c.src > 0
-                : c.destWell === well && c.dst > 0,
-            )
-          )
-            color = k === "source" ? 0x009dbe : 0x009e7d;
           const amount = s.channels.find(
             (c) => (k === "source" ? c.sourceWell : c.destWell) === well,
           );
-          const volume = amount
-            ? k === "source"
-              ? amount.src
-              : amount.dst
-            : 0;
-          const def = DEVICE.defs.reaction,
-            w = def.wells[well],
-            fraction = Math.cbrt(Math.min(1, volume / w.totalLiquidVolume));
+          const volume = amount ? (k === "source" ? amount.src : amount.dst) : 0;
+          const w = def.wells[well];
+          if (volume <= 0) {
+            dummy.position.set(
+              w.x - def.dimensions.xDimension / 2,
+              def.dimensions.zDimension - w.depth + 0.3,
+              def.dimensions.yDimension / 2 - w.y,
+            );
+            dummy.scale.set(0, 0, 0);
+            dummy.updateMatrix();
+            mesh.setMatrixAt(i, dummy.matrix);
+            mesh.setColorAt(i, new T.Color(0xc4cfd6));
+            return;
+          }
+          const fraction = Math.cbrt(Math.min(1, volume / w.totalLiquidVolume));
+          const colH = Math.max(1.2, fraction * w.depth * 0.82);
+          const radius = (w.diameter / 2) * (0.42 + fraction * 0.50);
           dummy.position.set(
             w.x - def.dimensions.xDimension / 2,
-            def.dimensions.zDimension -
-              w.depth +
-              Math.max(0.5, fraction * w.depth * 0.84),
+            def.dimensions.zDimension - w.depth + 0.45,
             def.dimensions.yDimension / 2 - w.y,
           );
-          const radius = (w.diameter / 2) * (0.28 + fraction * 0.62);
-          dummy.scale.set(radius, 0.22, radius);
+          dummy.scale.set(radius, colH, radius);
           dummy.updateMatrix();
           mesh.setMatrixAt(i, dummy.matrix);
-          mesh.setColorAt(i, new T.Color(color));
+          mesh.setColorAt(i, new T.Color(k === "source" ? 0x00a8d6 : 0x0ca67e));
         });
         mesh.instanceColor.needsUpdate = true;
         mesh.instanceMatrix.needsUpdate = true;
       }
     }
+
     drawSlotPreview(s);
     if (expandedOpen) drawSlotPreview(s, true);
-    renderer.render(scene, camera);
-    dirty=false;
+    postFx.render(scene, camera);
+    onScreenFocus?.("transform", getScreenTransform());
+    dirty = false;
   }
+
   function toggleDoor(which) {
     if (which === "lower" && drawersOut()) return true;
     return equipment.toggleDoor(which);
   }
-  return { update, setSeparation, setExpanded, inspectSlot, toggleDoor, toggleLane, drawers, drawersOut, get lowerOpen() { return equipment.lowerOpen; }, view, focus, viewCarriers, viewMachine, viewModules, viewPcr };
+
+  // Expose GLB override helper on window for quick drop-in CAD/Blender replacement
+  window.openPrepScene = {
+    loadGlbSlot: (slotId, urlOrBuffer) =>
+      PrepAllModelSlots.loadIntoSlot(T, slotId, urlOrBuffer, () => { dirty = true; }),
+    restoreGlbSlot: (slotId) =>
+      PrepAllModelSlots.restoreFallback(slotId, () => { dirty = true; }),
+    listGlbSlots: () => PrepAllModelSlots.listSlots(),
+    setPostFx: (flag) => {
+      postFx.setEnabled(flag);
+      dirty = true;
+    },
+  };
+
+  return {
+    update,
+    setPaused,
+    setSeparation,
+    setExpanded,
+    inspectSlot,
+    toggleDoor,
+    toggleLane,
+    drawers,
+    drawersOut,
+    focusScreen,
+    exitScreen,
+    get screenFocused() { return screenFocused; },
+    get lowerOpen() { return equipment.lowerOpen; },
+    get lowerTargetOpen() { return equipment.lowerTargetOpen; },
+    get upperOpen() { return equipment.upperOpen; },
+    get doorOpen() { return equipment.doorOpen; },
+    view,
+    focus,
+    viewCarriers,
+    viewMachine,
+    viewModules,
+    viewPcr,
+    viewStacks,
+  };
 }

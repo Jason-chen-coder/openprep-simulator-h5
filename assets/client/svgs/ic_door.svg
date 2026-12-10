@@ -1,0 +1,16 @@
+<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Frame 289326" clip-path="url(#clip0_11720_4941)">
+<g id="&#229;&#188;&#128;&#233;&#151;&#168;icon">
+<path id="Rectangle 2839" d="M2.85742 1.71387H17.1426C18.326 1.71387 19.2861 2.67395 19.2861 3.85742V13.1426H0.713867V3.85742C0.713867 2.67395 1.67395 1.71387 2.85742 1.71387Z" stroke="#31DA9F" stroke-width="1.42857"/>
+<rect id="Rectangle 2840" x="8.57153" y="9.57143" width="2.85714" height="1.42857" rx="0.714286" fill="#31DA9F"/>
+<rect id="Rectangle 2841" x="2.85718" y="13.8571" width="1.42857" height="4.28571" fill="#31DA9F"/>
+<rect id="Rectangle 2843" x="20" y="18.1429" width="1.42857" height="20" rx="0.714286" transform="rotate(90 20 18.1429)" fill="#31DA9F"/>
+<rect id="Rectangle 2842" x="15.7144" y="13.8571" width="1.42857" height="4.28571" fill="#31DA9F"/>
+</g>
+</g>
+<defs>
+<clipPath id="clip0_11720_4941">
+<rect width="20" height="20" fill="white"/>
+</clipPath>
+</defs>
+</svg>
