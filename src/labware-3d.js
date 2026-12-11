@@ -4,6 +4,279 @@ const Labware3D = (() => {
     return Number.isFinite(n) ? n : fallback;
   }
 
+  // Global shared material pool for static main-scene builds (opt-in via sharedMaterials: true)
+  const sharedMaterialPool = new Map();
+
+  function matNeedsUv(m) {
+    return Boolean(
+      m.map ||
+      m.roughnessMap ||
+      m.metalnessMap ||
+      m.bumpMap ||
+      m.normalMap ||
+      m.emissiveMap ||
+      m.alphaMap ||
+      m.aoMap ||
+      m.clearcoatMap ||
+      m.clearcoatRoughnessMap ||
+      m.clearcoatNormalMap,
+    );
+  }
+
+  // Losslessly merges static rigid meshes (and LineSegments) sharing identical material & render flags
+  // into single indexed BufferGeometries, dramatically cutting WebGL draw calls with zero visual change.
+  function mergeStaticMeshes(T, root, opts = {}) {
+    if (!T || !root) return { mergedGroups: 0, removedMeshes: 0 };
+    const excludeSet = opts.exclude instanceof Set ? opts.exclude : opts.exclude ? new Set(opts.exclude) : null;
+    const mergeTransparent = opts.mergeTransparent !== false;
+    const mergeLines = opts.mergeLines !== false;
+    const disposeOriginals = opts.disposeOriginals === true;
+    const onCreatedGeo = opts.onCreatedGeo;
+    const onRemovedGeo = opts.onRemovedGeo;
+
+    root.updateMatrixWorld(true);
+    const invRoot = new T.Matrix4().copy(root.matrixWorld).invert();
+    const relMatrix = new T.Matrix4();
+    const normalMatrix = new T.Matrix3();
+    const tmpVec = new T.Vector3();
+
+    const isExcludedOrHidden = (obj) => {
+      let cur = obj;
+      while (cur && cur !== root) {
+        if (!cur.visible) return true;
+        if (excludeSet && excludeSet.has(cur)) return true;
+        cur = cur.parent;
+      }
+      return false;
+    };
+
+    const meshBuckets = new Map();
+    const lineBuckets = new Map();
+
+    root.traverse((obj) => {
+      if (obj === root || !obj.visible) return;
+      if (isExcludedOrHidden(obj)) return;
+      const ud = obj.userData;
+      if (ud && (ud.noMerge || ud.deviceScreen || ud.lane || ud.labwareLoadName || ud.isLabwareVault)) return;
+
+      if (obj.isMesh && !obj.isInstancedMesh && !obj.isSkinnedMesh) {
+        const geo = obj.geometry;
+        const mat = obj.material;
+        if (!geo || !mat || Array.isArray(mat) || !geo.attributes?.position) return;
+        if (!mergeTransparent && mat.transparent) return;
+        if (geo.morphAttributes && Object.keys(geo.morphAttributes).length > 0) return;
+
+        const needUv = matNeedsUv(mat);
+        const hasUv = Boolean(geo.attributes.uv);
+        const hasColor = Boolean(geo.attributes.color);
+        const layersMask = obj.layers ? obj.layers.mask : 1;
+        const key = `${mat.uuid}|${obj.castShadow ? 1 : 0}|${obj.receiveShadow ? 1 : 0}|${obj.renderOrder || 0}|${ud?.noShadow ? 1 : 0}|${needUv ? (hasUv ? 1 : 0) : 0}|${hasColor ? 1 : 0}|${layersMask}`;
+        let list = meshBuckets.get(key);
+        if (!list) {
+          list = { mat, castShadow: obj.castShadow, receiveShadow: obj.receiveShadow, renderOrder: obj.renderOrder || 0, noShadow: Boolean(ud?.noShadow), needUv: needUv && hasUv, hasColor, layersMask, items: [] };
+          meshBuckets.set(key, list);
+        }
+        list.items.push(obj);
+      } else if (mergeLines && obj.isLineSegments) {
+        const geo = obj.geometry;
+        const mat = obj.material;
+        if (!geo || !mat || Array.isArray(mat) || !geo.attributes?.position) return;
+        const layersMask = obj.layers ? obj.layers.mask : 1;
+        const key = `${mat.uuid}|${obj.renderOrder || 0}|${layersMask}`;
+        let list = lineBuckets.get(key);
+        if (!list) {
+          list = { mat, renderOrder: obj.renderOrder || 0, layersMask, items: [] };
+          lineBuckets.set(key, list);
+        }
+        list.items.push(obj);
+      }
+    });
+
+    const removedGeos = new Set();
+    let mergedGroups = 0;
+    let removedMeshes = 0;
+
+    for (const bucket of meshBuckets.values()) {
+      const items = bucket.items;
+      if (items.length < 2) continue;
+
+      let totalVerts = 0;
+      let totalIndices = 0;
+      const prepared = [];
+
+      for (let i = 0; i < items.length; i++) {
+        const mesh = items[i];
+        const geo = mesh.geometry;
+        const pos = geo.attributes.position;
+        if (!pos || pos.count === 0) continue;
+        let norm = geo.attributes.normal;
+        if (!norm) {
+          geo.computeVertexNormals();
+          norm = geo.attributes.normal;
+        }
+        const idx = geo.index;
+        const vCount = pos.count;
+        const iCount = idx ? idx.count : vCount;
+        prepared.push({ mesh, geo, pos, norm, uv: bucket.needUv ? geo.attributes.uv : null, col: bucket.hasColor ? geo.attributes.color : null, idx, vCount, iCount });
+        totalVerts += vCount;
+        totalIndices += iCount;
+      }
+
+      if (prepared.length < 2 || totalVerts === 0 || totalIndices === 0) continue;
+
+      const positions = new Float32Array(totalVerts * 3);
+      const normals = new Float32Array(totalVerts * 3);
+      const uvs = bucket.needUv ? new Float32Array(totalVerts * 2) : null;
+      const colors = bucket.hasColor ? new Float32Array(totalVerts * 3) : null;
+      const indices = totalVerts <= 65535 ? new Uint16Array(totalIndices) : new Uint32Array(totalIndices);
+
+      let vOff = 0;
+      let iOff = 0;
+
+      for (let p = 0; p < prepared.length; p++) {
+        const { mesh, geo, pos, norm, uv, col, idx, vCount, iCount } = prepared[p];
+        relMatrix.multiplyMatrices(invRoot, mesh.matrixWorld);
+        normalMatrix.getNormalMatrix(relMatrix);
+        const flipWinding = relMatrix.determinant() < 0;
+
+        for (let k = 0; k < vCount; k++) {
+          const dst3 = (vOff + k) * 3;
+          tmpVec.fromBufferAttribute(pos, k).applyMatrix4(relMatrix);
+          positions[dst3] = tmpVec.x;
+          positions[dst3 + 1] = tmpVec.y;
+          positions[dst3 + 2] = tmpVec.z;
+
+          if (norm) {
+            tmpVec.fromBufferAttribute(norm, k).applyMatrix3(normalMatrix).normalize();
+            normals[dst3] = tmpVec.x;
+            normals[dst3 + 1] = tmpVec.y;
+            normals[dst3 + 2] = tmpVec.z;
+          }
+          if (uvs && uv) {
+            const dst2 = (vOff + k) * 2;
+            uvs[dst2] = uv.getX(k);
+            uvs[dst2 + 1] = uv.getY(k);
+          }
+          if (colors && col) {
+            colors[dst3] = col.getX(k);
+            colors[dst3 + 1] = col.getY(k);
+            colors[dst3 + 2] = col.getZ(k);
+          }
+        }
+
+        if (idx) {
+          if (flipWinding) {
+            for (let k = 0; k < iCount; k += 3) {
+              indices[iOff + k] = idx.getX(k) + vOff;
+              indices[iOff + k + 1] = idx.getX(k + 2) + vOff;
+              indices[iOff + k + 2] = idx.getX(k + 1) + vOff;
+            }
+          } else {
+            for (let k = 0; k < iCount; k++) {
+              indices[iOff + k] = idx.getX(k) + vOff;
+            }
+          }
+        } else {
+          if (flipWinding) {
+            for (let k = 0; k < iCount; k += 3) {
+              indices[iOff + k] = vOff + k;
+              indices[iOff + k + 1] = vOff + k + 2;
+              indices[iOff + k + 2] = vOff + k + 1;
+            }
+          } else {
+            for (let k = 0; k < iCount; k++) {
+              indices[iOff + k] = vOff + k;
+            }
+          }
+        }
+
+        vOff += vCount;
+        iOff += iCount;
+
+        if (mesh.parent) mesh.parent.remove(mesh);
+        removedGeos.add(geo);
+        removedMeshes++;
+      }
+
+      const mergedGeo = new T.BufferGeometry();
+      mergedGeo.setAttribute('position', new T.BufferAttribute(positions, 3));
+      mergedGeo.setAttribute('normal', new T.BufferAttribute(normals, 3));
+      if (uvs) mergedGeo.setAttribute('uv', new T.BufferAttribute(uvs, 2));
+      if (colors) mergedGeo.setAttribute('color', new T.BufferAttribute(colors, 3));
+      mergedGeo.setIndex(new T.BufferAttribute(indices, 1));
+      mergedGeo.computeBoundingSphere();
+      mergedGeo.computeBoundingBox();
+
+      const mergedMesh = new T.Mesh(mergedGeo, bucket.mat);
+      mergedMesh.castShadow = bucket.castShadow;
+      mergedMesh.receiveShadow = bucket.receiveShadow;
+      mergedMesh.renderOrder = bucket.renderOrder;
+      if (mergedMesh.layers && bucket.layersMask !== undefined) mergedMesh.layers.mask = bucket.layersMask;
+      if (bucket.noShadow) mergedMesh.userData.noShadow = true;
+      root.add(mergedMesh);
+      onCreatedGeo?.(mergedGeo);
+      mergedGroups++;
+    }
+
+    for (const bucket of lineBuckets.values()) {
+      const items = bucket.items;
+      if (items.length < 2) continue;
+      let totalVerts = 0;
+      for (let i = 0; i < items.length; i++) {
+        const g = items[i].geometry;
+        totalVerts += g.index ? g.index.count : g.attributes.position.count;
+      }
+      if (totalVerts === 0) continue;
+      const positions = new Float32Array(totalVerts * 3);
+      let vOff = 0;
+      for (let i = 0; i < items.length; i++) {
+        const seg = items[i];
+        const geo = seg.geometry;
+        const pos = geo.attributes.position;
+        const idx = geo.index;
+        relMatrix.multiplyMatrices(invRoot, seg.matrixWorld);
+        const count = idx ? idx.count : pos.count;
+        for (let k = 0; k < count; k++) {
+          const vi = idx ? idx.getX(k) : k;
+          tmpVec.fromBufferAttribute(pos, vi).applyMatrix4(relMatrix);
+          const dst3 = (vOff + k) * 3;
+          positions[dst3] = tmpVec.x;
+          positions[dst3 + 1] = tmpVec.y;
+          positions[dst3 + 2] = tmpVec.z;
+        }
+        vOff += count;
+        if (seg.parent) seg.parent.remove(seg);
+        removedGeos.add(geo);
+        removedMeshes++;
+      }
+      const mergedLineGeo = new T.BufferGeometry();
+      mergedLineGeo.setAttribute('position', new T.BufferAttribute(positions, 3));
+      mergedLineGeo.computeBoundingSphere();
+      const mergedLines = new T.LineSegments(mergedLineGeo, bucket.mat);
+      mergedLines.renderOrder = bucket.renderOrder;
+      if (mergedLines.layers && bucket.layersMask !== undefined) mergedLines.layers.mask = bucket.layersMask;
+      mergedLines.userData.noShadow = true;
+      root.add(mergedLines);
+      onCreatedGeo?.(mergedLineGeo);
+      mergedGroups++;
+    }
+
+    if (disposeOriginals && removedGeos.size > 0) {
+      const stillReferenced = new Set();
+      root.traverse((o) => {
+        if (o.geometry) stillReferenced.add(o.geometry);
+      });
+      for (const g of removedGeos) {
+        if (!stillReferenced.has(g)) {
+          onRemovedGeo?.(g);
+          g.dispose?.();
+        }
+      }
+    }
+
+    return { mergedGroups, removedMeshes };
+  }
+
   function resolveProfile(def) {
     const ln = def?.parameters?.loadName || def?.name || '';
     const zh = def?.displayNameZh || '';
@@ -172,7 +445,11 @@ const Labware3D = (() => {
       separateTips = false,
       withLiquidMesh = false,
       grainTexture = null,
+      detail = 'full',
+      sharedMaterials = false,
+      mergeStatic = true,
     } = options;
+    const isCompact = detail === 'compact';
     const { w, d, h } = profile.dimensions;
     const root = new T.Group();
     const disposables = { geometries: new Set(), materials: new Set(), textures: new Set() };
@@ -192,38 +469,71 @@ const Labware3D = (() => {
     function trackMat(m) { disposables.materials.add(m); return m; }
     function trackTex(t) { disposables.textures.add(t); return t; }
 
-    const matCache = new Map();
+    const matCache = sharedMaterials ? sharedMaterialPool : new Map();
+    const grainKey = grainTexture ? grainTexture.uuid : '0';
     function stdMat(color, opts = {}) {
-      const key = JSON.stringify([color, opts.roughness ?? 0.45, opts.metalness ?? 0.1, opts.opacity ?? 1, opts.side ?? 0, Boolean(opts.useGrain)]);
+      const transparent = Boolean(opts.transparent);
+      const depthWrite = opts.depthWrite ?? !transparent;
+      const useGrain = Boolean(opts.useGrain && grainTexture);
+      const key = `std|${color}|${opts.roughness ?? 0.45}|${opts.metalness ?? 0.1}|${transparent ? 1 : 0}|${opts.opacity ?? 1}|${opts.side ?? 0}|${depthWrite ? 1 : 0}|${useGrain ? grainKey : '0'}`;
       if (matCache.has(key)) return matCache.get(key);
-      const m = trackMat(new T.MeshStandardMaterial({
+      const m = new T.MeshStandardMaterial({
         color,
         roughness: opts.roughness ?? 0.45,
         metalness: opts.metalness ?? 0.1,
-        transparent: Boolean(opts.transparent),
+        transparent,
         opacity: opts.opacity ?? 1,
         side: opts.side ?? T.FrontSide,
-        depthWrite: opts.depthWrite ?? !opts.transparent,
-        roughnessMap: opts.useGrain ? grainTexture : null,
-      }));
+        depthWrite,
+        roughnessMap: useGrain ? grainTexture : null,
+      });
+      if (!sharedMaterials) trackMat(m);
       matCache.set(key, m);
       return m;
     }
 
     function physMat(color, opts = {}) {
-      const m = trackMat(new T.MeshPhysicalMaterial({
+      const transparent = Boolean(opts.transparent);
+      const depthWrite = opts.depthWrite ?? !transparent;
+      const key = `phys|${color}|${opts.roughness ?? 0.16}|${opts.metalness ?? 0.02}|${opts.clearcoat ?? 0.65}|${opts.clearcoatRoughness ?? 0.12}|${opts.reflectivity ?? 0.85}|${transparent ? 1 : 0}|${opts.opacity ?? 1}|${opts.side ?? 0}|${depthWrite ? 1 : 0}`;
+      if (matCache.has(key)) return matCache.get(key);
+      const m = new T.MeshPhysicalMaterial({
         color,
         roughness: opts.roughness ?? 0.16,
         metalness: opts.metalness ?? 0.02,
         clearcoat: opts.clearcoat ?? 0.65,
         clearcoatRoughness: opts.clearcoatRoughness ?? 0.12,
         reflectivity: opts.reflectivity ?? 0.85,
-        transparent: Boolean(opts.transparent),
+        transparent,
         opacity: opts.opacity ?? 1,
         side: opts.side ?? T.FrontSide,
-        depthWrite: opts.depthWrite ?? !opts.transparent,
-      }));
+        depthWrite,
+      });
+      if (!sharedMaterials) trackMat(m);
+      matCache.set(key, m);
       return m;
+    }
+
+    function lineMat(color, opacity) {
+      const key = `line|${color}|${opacity}`;
+      if (matCache.has(key)) return matCache.get(key);
+      const m = new T.LineBasicMaterial({ color, transparent: true, opacity });
+      if (!sharedMaterials) trackMat(m);
+      matCache.set(key, m);
+      return m;
+    }
+
+    function finalize(result) {
+      if (mergeStatic && result && result.group) {
+        mergeStaticMeshes(T, result.group, {
+          mergeTransparent: true,
+          mergeLines: true,
+          disposeOriginals: true,
+          onCreatedGeo: trackGeo,
+          onRemovedGeo: (g) => disposables.geometries.delete(g),
+        });
+      }
+      return result;
     }
 
     function makeClearPSMat(opacity = 0.36) {
@@ -274,7 +584,8 @@ const Labware3D = (() => {
     }
 
     function addRod(parent, x, y, z, rt, rb, rh, mat, segs = 20, noShadow = false) {
-      return addMesh(parent, new T.CylinderGeometry(rt, rb, rh, segs), mat, x, y, z, noShadow);
+      const actualSegs = isCompact ? Math.max(8, Math.round(segs * 0.65)) : segs;
+      return addMesh(parent, new T.CylinderGeometry(rt, rb, rh, actualSegs), mat, x, y, z, noShadow);
     }
 
     // Shape is in XY; rotated -PI/2 around X puts +X -> +X (col12), -X -> -X (col1), +Y -> -Z (row A), -Y -> +Z (row H)
@@ -397,14 +708,14 @@ const Labware3D = (() => {
         bevelEnabled: bevel,
         bevelSize: bevel ? 0.35 : 0,
         bevelThickness: bevel ? 0.35 : 0,
-        bevelSegments: bevel ? 2 : 1,
-        curveSegments: 8,
+        bevelSegments: isCompact ? 1 : (bevel ? 2 : 1),
+        curveSegments: isCompact ? 4 : 8,
       }));
     }
 
     function addSoftEdges(parent, geo, x = 0, y = 0, z = 0, rx = 0, color = 0x6b8293, opacity = 0.42) {
       const eGeo = trackGeo(new T.EdgesGeometry(geo, 26));
-      const eMat = trackMat(new T.LineBasicMaterial({ color, transparent: true, opacity }));
+      const eMat = lineMat(color, opacity);
       const lines = new T.LineSegments(eGeo, eMat);
       lines.position.set(x, y, z);
       lines.rotation.x = rx;
@@ -413,16 +724,24 @@ const Labware3D = (() => {
       return lines;
     }
 
-    function makeDeckCanvasTexture(width, depth, paintFn) {
-      const cw = 512, ch = Math.max(128, Math.round(512 * depth / width));
+    function makeDeckCanvasTexture(width, depth, paintFn, maxDimOverride = 0) {
+      const logicalW = 512;
+      const logicalH = Math.max(128, Math.min(768, Math.round(512 * depth / Math.max(1, width))));
+      const baseMax = maxDimOverride || (isCompact ? 256 : 512);
+      const scale = Math.min(1, baseMax / Math.max(logicalW, logicalH));
+      const cw = Math.max(32, Math.round(logicalW * scale));
+      const ch = Math.max(32, Math.round(logicalH * scale));
       const canvas = document.createElement('canvas');
       canvas.width = cw;
       canvas.height = ch;
       const ctx = canvas.getContext('2d');
-      paintFn(ctx, cw, ch, width, depth);
+      ctx.save();
+      ctx.scale(cw / logicalW, ch / logicalH);
+      paintFn(ctx, logicalW, logicalH, width, depth);
+      ctx.restore();
       const tex = trackTex(new T.CanvasTexture(canvas));
       tex.colorSpace = T.SRGBColorSpace;
-      tex.anisotropy = 4;
+      tex.anisotropy = isCompact ? 2 : 4;
       return tex;
     }
 
@@ -459,7 +778,8 @@ const Labware3D = (() => {
       const collarH = 2.0; // solid ring at bottom of crown
       const slotTop = 0;
       const slotBot = -(crownH - collarH);
-      const segsPerPetal = 4;
+      const segsPerPetal = isCompact ? 2 : 4;
+      const collarSegs = isCompact ? 10 : 16;
       const pos = [];
       function pushTri(a, b, c) { pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); }
       function pushQuad(p0, p1, p2, p3) { pushTri(p0, p1, p2); pushTri(p0, p2, p3); }
@@ -493,7 +813,7 @@ const Labware3D = (() => {
         addAnnularArc(k * (Math.PI / 2) + offset, arcLen, slotTop, slotBot, outerR, outerR * 0.96, innerR, segsPerPetal, true);
       }
       // Solid shoulder base collar below slots
-      addAnnularArc(0, Math.PI * 2, slotBot, -crownH, outerR * 0.96, outerR * 0.9, innerR, 16, false);
+      addAnnularArc(0, Math.PI * 2, slotBot, -crownH, outerR * 0.96, outerR * 0.9, innerR, collarSegs, false);
 
       const geo = new T.BufferGeometry();
       geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
@@ -517,9 +837,10 @@ const Labware3D = (() => {
       s.lineTo(-p, -arm);
       s.absarc(-p, -p, rCut, Math.PI * 0.5, 0, true); // curve around BL well
       s.closePath();
-      return trackGeo(new T.ExtrudeGeometry(s, { depth: height, bevelEnabled: false, curveSegments: 8 }));
+      return trackGeo(new T.ExtrudeGeometry(s, { depth: height, bevelEnabled: false, curveSegments: isCompact ? 4 : 8 }));
     }
 
+    function buildBody() {
     // ==================== 1. TIP RACK ====================
     if (profile.archetype === 'tipRack') {
       const isBlackBox = profile.rackColor === 0x1b1d22;
@@ -627,10 +948,10 @@ const Labware3D = (() => {
         [orificeR * 0.58, -tipLen],
         [orificeR, -tipLen],
       ];
-      const tipGeo = trackGeo(new T.LatheGeometry(tipProfile.map(([r, y]) => new T.Vector2(r, y)), 18));
+      const tipGeo = trackGeo(new T.LatheGeometry(tipProfile.map(([r, y]) => new T.Vector2(r, y)), isCompact ? 10 : 16));
       const crownGeo = make4SlottedTipCrownGeo(3.88, 3.22, 6.9);
-      const boreShadowGeo = trackGeo(new T.CylinderGeometry(2.6, 2.1, 3.0, 12));
-      const filterPlugGeo = trackGeo(new T.CylinderGeometry(2.35, 2.15, 4.4, 12));
+      const boreShadowGeo = trackGeo(new T.CylinderGeometry(2.6, 2.1, 3.0, isCompact ? 8 : 12));
+      const filterPlugGeo = trackGeo(new T.CylinderGeometry(2.35, 2.15, 4.4, isCompact ? 8 : 12));
       const filterY = -Math.min(tipLen * 0.34, 18);
 
       const tipMat = profile.conductive
@@ -644,34 +965,84 @@ const Labware3D = (() => {
 
       const keys = Object.keys(wells);
       if (separateTips) {
-        const tipsMap = new Map();
-        for (const name of keys) {
+        const tipsGroup = new T.Group();
+        tipsGroup.name = 'InstancedMovableTips';
+        const instTips = new T.InstancedMesh(tipGeo, tipMat, keys.length);
+        instTips.userData.noShadow = !profile.conductive;
+        instTips.castShadow = profile.conductive;
+        instTips.frustumCulled = false;
+        const instCrowns = new T.InstancedMesh(crownGeo, crownMat, keys.length);
+        instCrowns.userData.noShadow = !profile.conductive;
+        instCrowns.castShadow = profile.conductive;
+        instCrowns.frustumCulled = false;
+        const instBores = profile.conductive ? new T.InstancedMesh(boreShadowGeo, boreShadowMat, keys.length) : null;
+        const instFilters = profile.filtered ? new T.InstancedMesh(filterPlugGeo, filterMat, keys.length) : null;
+        const meshes = [instTips, instCrowns];
+        if (instBores) {
+          instBores.userData.noShadow = true;
+          instBores.castShadow = false;
+          instBores.frustumCulled = false;
+          meshes.push(instBores);
+        }
+        if (instFilters) {
+          instFilters.userData.noShadow = true;
+          instFilters.castShadow = false;
+          instFilters.frustumCulled = false;
+          meshes.push(instFilters);
+        }
+        tipsGroup.add(...meshes);
+
+        const indexByKey = new Map();
+        const localPosByIdx = new Array(keys.length);
+        const tipDummy = new T.Object3D();
+        function setTipTransform(idx, x, y, z, rotZ = 0, scale = 1) {
+          tipDummy.position.set(x, y, z);
+          tipDummy.rotation.set(0, 0, rotZ);
+          tipDummy.scale.setScalar(scale);
+          tipDummy.updateMatrix();
+          instTips.setMatrixAt(idx, tipDummy.matrix);
+          instCrowns.setMatrixAt(idx, tipDummy.matrix);
+          if (instBores || instFilters) {
+            const sRot = rotZ ? Math.sin(rotZ) : 0;
+            const cRot = rotZ ? Math.cos(rotZ) : 1;
+            if (instBores) {
+              tipDummy.position.set(x - sRot * -2.2 * scale, y + cRot * -2.2 * scale, z);
+              tipDummy.updateMatrix();
+              instBores.setMatrixAt(idx, tipDummy.matrix);
+            }
+            if (instFilters) {
+              tipDummy.position.set(x - sRot * filterY * scale, y + cRot * filterY * scale, z);
+              tipDummy.updateMatrix();
+              instFilters.setMatrixAt(idx, tipDummy.matrix);
+            }
+          }
+        }
+        function commitTips() {
+          instTips.instanceMatrix.needsUpdate = true;
+          instCrowns.instanceMatrix.needsUpdate = true;
+          if (instBores) instBores.instanceMatrix.needsUpdate = true;
+          if (instFilters) instFilters.instanceMatrix.needsUpdate = true;
+        }
+        keys.forEach((name, idx) => {
           const wl = wells[name];
           const [wx, wz] = wellXZ(wl);
           const wy = num(wl.z) + num(wl.depth);
-          const tipGroup = new T.Group();
-          const bodyMesh = new T.Mesh(tipGeo, tipMat);
-          bodyMesh.userData.noShadow = !profile.conductive;
-          bodyMesh.castShadow = profile.conductive;
-          tipGroup.add(bodyMesh);
-          const crown = new T.Mesh(crownGeo, crownMat);
-          crown.userData.noShadow = !profile.conductive;
-          tipGroup.add(crown);
-          if (profile.conductive) {
-            const bs = new T.Mesh(boreShadowGeo, boreShadowMat);
-            bs.position.y = -2.2;
-            bs.userData.noShadow = true;
-            tipGroup.add(bs);
-          }
-          if (profile.filtered) {
-            const plug = new T.Mesh(filterPlugGeo, filterMat);
-            plug.position.y = filterY;
-            plug.userData.noShadow = true;
-            tipGroup.add(plug);
-          }
-          tipsMap.set(name, { mesh: tipGroup, localPos: [wx, wy, wz] });
-        }
-        return { group: root, profile, tips: tipsMap, dispose };
+          indexByKey.set(name, idx);
+          localPosByIdx[idx] = [wx, wy, wz];
+          setTipTransform(idx, wx, wy, wz, 0, 1);
+        });
+        commitTips();
+
+        const tipSystem = {
+          group: tipsGroup,
+          meshes,
+          keys,
+          indexByKey,
+          localPosByIdx,
+          setTransform: setTipTransform,
+          commit: commitTips,
+        };
+        return { group: root, profile, tipSystem, dispose };
       }
 
       const instTips = new T.InstancedMesh(tipGeo, tipMat, keys.length);
@@ -931,16 +1302,17 @@ const Labware3D = (() => {
       root.add(labelPlane);
 
       const wellDepth = num(first.depth, 14.8);
+      const pcrSegs = isCompact ? (profile.is384 ? 8 : 10) : 16;
       const boreGeo = trackGeo(new T.LatheGeometry([
         [0.2, -wellDepth],
         [r * 0.62, -wellDepth * 0.66],
         [r * 0.96, -0.5],
         [r + 0.45, 0.35],
         [r + 0.65, -0.8],
-      ].map(([rx, ry]) => new T.Vector2(rx, ry)), 16));
-      const shadeConeGeo = trackGeo(new T.ConeGeometry(r * 0.78, wellDepth * 0.65, 14));
+      ].map(([rx, ry]) => new T.Vector2(rx, ry)), pcrSegs));
+      const shadeConeGeo = trackGeo(new T.ConeGeometry(r * 0.78, wellDepth * 0.65, isCompact ? 6 : 14));
       shadeConeGeo.rotateX(Math.PI);
-      const rimGeo = trackGeo(new T.TorusGeometry(r + 0.2, 0.28, 6, 16));
+      const rimGeo = trackGeo(new T.TorusGeometry(r + 0.2, 0.28, isCompact ? 4 : 6, pcrSegs));
       rimGeo.rotateX(Math.PI / 2);
 
       const instTubes = new T.InstancedMesh(boreGeo, tubeMat, keys.length);
@@ -1040,16 +1412,17 @@ const Labware3D = (() => {
 
       // Conical protruding PCR wells extending cleanly down to y ~ 0.4
       const actualTubeLen = isNonSkirt ? Math.max(wellDepth, h - 1.8) : isFullSkirt ? wellDepth : Math.max(wellDepth, h - 1.8);
+      const semiSegs = isCompact ? 10 : 16;
       const boreGeo = trackGeo(new T.LatheGeometry([
         [0.18, -actualTubeLen],
         [r * 0.5, -actualTubeLen * 0.62],
         [r * 0.9, -1.5],
         [r + 0.25, 0.3],
         [r + 0.48, -0.5],
-      ].map(([rx, ry]) => new T.Vector2(rx, ry)), 16));
-      const rimGeo = trackGeo(new T.TorusGeometry(r + 0.05, 0.24, 6, 16));
+      ].map(([rx, ry]) => new T.Vector2(rx, ry)), semiSegs));
+      const rimGeo = trackGeo(new T.TorusGeometry(r + 0.05, 0.24, isCompact ? 4 : 6, semiSegs));
       rimGeo.rotateX(Math.PI / 2);
-      const shadeConeGeo = trackGeo(new T.ConeGeometry(r * 0.72, actualTubeLen * 0.65, 12));
+      const shadeConeGeo = trackGeo(new T.ConeGeometry(r * 0.72, actualTubeLen * 0.65, isCompact ? 6 : 12));
       shadeConeGeo.rotateX(Math.PI);
 
       const inst = new T.InstancedMesh(boreGeo, tubeWallMat, keys.length);
@@ -1153,19 +1526,21 @@ const Labware3D = (() => {
         for (const bx of [-19.5, 19.5]) addBox(root, bx, h * 0.45, 0, 1.2, h * 0.75, bd - 6, clearMat, true);
       } else {
         // 96-well clear PS plate: glossy cylindrical chimneys + bright rims + flat refractive bottoms
-        const wellWallGeo = trackGeo(new T.CylinderGeometry(r, r * 0.96, wellDepth, 20, 1, true));
-        const wellBotGeo = trackGeo(new T.CircleGeometry(r * 0.96, 20));
+        const cpSegs = isCompact ? 10 : 18;
+        const wellWallGeo = trackGeo(new T.CylinderGeometry(r, r * 0.96, wellDepth, cpSegs, 1, true));
+        const wellBotGeo = trackGeo(new T.CircleGeometry(r * 0.96, cpSegs));
         wellBotGeo.rotateX(-Math.PI / 2);
-        const rimGeo = trackGeo(new T.TorusGeometry(r, 0.38, 8, 20));
+        const rimGeo = trackGeo(new T.TorusGeometry(r, 0.38, isCompact ? 4 : 8, cpSegs));
         rimGeo.rotateX(Math.PI / 2);
-        const innerRingGeo = trackGeo(new T.TorusGeometry(r * 0.92, 0.22, 6, 16));
-        innerRingGeo.rotateX(Math.PI / 2);
+        const innerRingGeo = isCompact ? null : trackGeo(new T.TorusGeometry(r * 0.92, 0.22, 6, 16));
+        if (innerRingGeo) innerRingGeo.rotateX(Math.PI / 2);
 
         const instWalls = new T.InstancedMesh(wellWallGeo, botMat, keys.length);
         const instBots = new T.InstancedMesh(wellBotGeo, botMat, keys.length);
         const instRims = new T.InstancedMesh(rimGeo, rimMat, keys.length);
-        const instBotRims = new T.InstancedMesh(innerRingGeo, rimMat, keys.length);
-        instWalls.userData.noShadow = instBots.userData.noShadow = instRims.userData.noShadow = instBotRims.userData.noShadow = true;
+        const instBotRims = innerRingGeo ? new T.InstancedMesh(innerRingGeo, rimMat, keys.length) : null;
+        instWalls.userData.noShadow = instBots.userData.noShadow = instRims.userData.noShadow = true;
+        if (instBotRims) instBotRims.userData.noShadow = true;
         const m = new T.Matrix4();
         keys.forEach((k, i) => {
           const wl = wells[k];
@@ -1175,11 +1550,12 @@ const Labware3D = (() => {
           instWalls.setMatrixAt(i, m);
           m.makeTranslation(wx, num(wl.z) + 0.15, wz);
           instBots.setMatrixAt(i, m);
-          instBotRims.setMatrixAt(i, m);
+          if (instBotRims) instBotRims.setMatrixAt(i, m);
           m.makeTranslation(wx, topY + 0.15, wz);
           instRims.setMatrixAt(i, m);
         });
-        root.add(instWalls, instBots, instRims, instBotRims);
+        root.add(instWalls, instBots, instRims);
+        if (instBotRims) root.add(instBotRims);
       }
 
       const extra = withLiquidMesh ? buildLiquidOverlay(root, wells) : null;
@@ -1289,15 +1665,20 @@ const Labware3D = (() => {
         }
       } else {
         const r = num(first.diameter, 8) / 2;
-        wallGeo = trackGeo(new T.CylinderGeometry(r, r * 0.92, straightH, 16, 1, true));
-        botCapGeo = trackGeo(new T.SphereGeometry(r * 0.92, 16, 10, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5));
-        rimGeo = trackGeo(new T.TorusGeometry(r, 0.3, 6, 16));
+        const dwSegs = isCompact ? 10 : 14;
+        wallGeo = trackGeo(new T.CylinderGeometry(r, r * 0.92, straightH, dwSegs, 1, true));
+        botCapGeo = trackGeo(new T.SphereGeometry(r * 0.92, dwSegs, isCompact ? 5 : 8, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5));
+        rimGeo = trackGeo(new T.TorusGeometry(r, 0.3, isCompact ? 4 : 6, dwSegs));
         rimGeo.rotateX(Math.PI / 2);
       }
 
       const inst = new T.InstancedMesh(wallGeo, innerMat, keys.length);
       const instBots = new T.InstancedMesh(botCapGeo, innerMat, keys.length);
       const instRims = rimGeo ? new T.InstancedMesh(rimGeo, ppMat, keys.length) : null;
+      // Internal well tubes & bottoms sit inside opaque/frosted skirt — skip shadow map rendering
+      inst.userData.noShadow = true;
+      instBots.userData.noShadow = true;
+      if (instRims) instRims.userData.noShadow = true;
       const m = new T.Matrix4();
       keys.forEach((k, i) => {
         const wl = wells[k];
@@ -1478,14 +1859,14 @@ const Labware3D = (() => {
         const leftTex = makeDeckCanvasTexture(10, rd, (ctx, cw, ch) => {
           ctx.clearRect(0, 0, cw, ch);
           ctx.fillStyle = '#ffffff';
-          ctx.font = 'bold 28px sans-serif';
+          ctx.font = 'bold 42px sans-serif';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           for (let r = 0; r < 8; r++) {
             const yMm = 74.24 - r * 9;
             ctx.fillText('ABCDEFGH'[r], cw * 0.5, ((rd - yMm) / rd) * ch);
           }
-        });
+        }, isCompact ? 128 : 256);
         const leftPlane = new T.Mesh(trackGeo(new T.PlaneGeometry(6.0, rd)), trackMat(new T.MeshBasicMaterial({ map: leftTex, transparent: true, polygonOffset: true, polygonOffsetFactor: -1 })));
         leftPlane.rotation.x = -Math.PI / 2;
         leftPlane.position.set(-rw / 2 + 3.0, deckTop + 0.08, 0);
@@ -1507,15 +1888,15 @@ const Labware3D = (() => {
             s.holes.push(p);
           }
           return s;
-        })(), { depth: 2.2, bevelEnabled: false, curveSegments: 8 }));
+        })(), { depth: 2.2, bevelEnabled: false, curveSegments: isCompact ? 4 : 8 }));
         const tubeGeo = trackGeo(new T.LatheGeometry([
           [0.2, -17.8],
           [1.6, -12.0],
           [2.7, -1.2],
           [3.15, 0.5],
           [3.45, -0.5],
-        ].map(([rx, ry]) => new T.Vector2(rx, ry)), 14));
-        const colRimGeo = trackGeo(new T.TorusGeometry(2.95, 0.45, 8, 16));
+        ].map(([rx, ry]) => new T.Vector2(rx, ry)), isCompact ? 10 : 14));
+        const colRimGeo = trackGeo(new T.TorusGeometry(2.95, 0.45, isCompact ? 4 : 8, isCompact ? 10 : 16));
         colRimGeo.rotateX(Math.PI / 2);
 
         const instTubes = new T.InstancedMesh(tubeGeo, clearTubeMat, 96);
@@ -1529,7 +1910,7 @@ const Labware3D = (() => {
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText('H', cw / 2, ch / 2);
-        });
+        }, isCompact ? 64 : 128);
         const hTabMat = trackMat(new T.MeshBasicMaterial({ map: hLabelTex, transparent: true, polygonOffset: true, polygonOffsetFactor: -1 }));
 
         const m = new T.Matrix4();
@@ -2102,7 +2483,7 @@ const Labware3D = (() => {
       }
 
       const is6 = /lid_6_well/i.test(ln);
-      const ringGeo = trackGeo(new T.TorusGeometry(is6 ? 17.3 : 3.4, is6 ? 0.65 : 0.3, 8, is6 ? 32 : 16));
+      const ringGeo = trackGeo(new T.TorusGeometry(is6 ? 17.3 : 3.4, is6 ? 0.65 : 0.3, isCompact ? 4 : 8, is6 ? (isCompact ? 18 : 32) : (isCompact ? 10 : 16)));
       ringGeo.rotateX(Math.PI / 2);
       const rows = is6 ? 2 : 8, cols = is6 ? 3 : 12;
       const inst = new T.InstancedMesh(ringGeo, ringMat, rows * cols);
@@ -2162,7 +2543,7 @@ const Labware3D = (() => {
       root.add(deckMesh);
 
       // 96 chamfered silver bore collars catching crisp CNC highlights (matching #17 [3/3])
-      const chamferGeo = trackGeo(new T.CylinderGeometry(3.25, 2.85, 0.5, 16, 1, true));
+      const chamferGeo = trackGeo(new T.CylinderGeometry(3.25, 2.85, 0.5, isCompact ? 10 : 16, 1, true));
       const instChamfers = new T.InstancedMesh(chamferGeo, chrome, 96);
       const m17 = new T.Matrix4();
       let idx17 = 0;
@@ -2399,10 +2780,11 @@ const Labware3D = (() => {
 
       // 96 gleaming chrome hollow-cylinder ring magnets
       const magTopY = isLowTemp ? h - 3.5 : h - 5.0;
-      const cylGeo = trackGeo(new T.CylinderGeometry(3.25, 3.45, 3.4, 18, 1, true));
-      const rimGeo = trackGeo(new T.TorusGeometry(2.85, 0.55, 8, 18));
+      const magSegs = isCompact ? 10 : 18;
+      const cylGeo = trackGeo(new T.CylinderGeometry(3.25, 3.45, 3.4, magSegs, 1, true));
+      const rimGeo = trackGeo(new T.TorusGeometry(2.85, 0.55, isCompact ? 4 : 8, magSegs));
       rimGeo.rotateX(Math.PI / 2);
-      const holeGeo = trackGeo(new T.CylinderGeometry(2.15, 2.15, 3.5, 14));
+      const holeGeo = trackGeo(new T.CylinderGeometry(2.15, 2.15, 3.5, isCompact ? 8 : 14));
       const instCyls = new T.InstancedMesh(cylGeo, silverAlu, 96);
       const instRims = new T.InstancedMesh(rimGeo, chrome, 96);
       const instHoles = new T.InstancedMesh(holeGeo, darkHole, 96);
@@ -2563,7 +2945,7 @@ const Labware3D = (() => {
       if (isF) {
         // #38: Shiny double-rimmed well collars + protruding silver mid-lip + matte-black bezel + detailed hook latch & hinge
         addBox(root, 0, lowerBaseH + 1.5, 0, blockW + 4.4, 3.0, blockD + 4.4, silverAlu);
-        const rimGeo = trackGeo(new T.TorusGeometry(3.3, 0.35, 6, 16));
+        const rimGeo = trackGeo(new T.TorusGeometry(3.3, 0.35, isCompact ? 4 : 6, isCompact ? 10 : 16));
         rimGeo.rotateX(Math.PI / 2);
         const instRims = new T.InstancedMesh(rimGeo, chrome, 96);
         const m = new T.Matrix4();
@@ -2759,7 +3141,14 @@ const Labware3D = (() => {
     // Fallback (should not trigger for known PrepALL items)
     addBox(root, 0, h / 2, 0, w, h, d, darkAlu);
     return { group: root, profile, dispose };
+    }
+
+    return finalize(buildBody());
   }
 
-  return { resolveProfile, build };
+  const api = { resolveProfile, build, mergeStaticMeshes };
+  if (typeof window !== 'undefined') {
+    window.PrepAllGeomOpt = { mergeStaticMeshes };
+  }
+  return api;
 })();

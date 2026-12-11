@@ -4,13 +4,695 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>OpenPrep · 高精度生物自动化仿真</title>
-    <link rel="stylesheet" href="src/style.css?v=hitech-4" />
+    <style id="bootSplashStyles">
+      html, body {
+        margin: 0;
+        background: #03070e;
+      }
+      body.is-booting {
+        overflow: hidden;
+      }
+      #bootSplash {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        background:
+          radial-gradient(ellipse 76% 62% at 50% 44%, #10263b 0%, #07111e 52%, #03070e 100%);
+        color: #e8f3fa;
+        font-family: 'SF Pro Display', 'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        user-select: none;
+        opacity: 1;
+        transition: opacity 0.68s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.68s linear;
+      }
+      #bootSplash.is-exiting {
+        opacity: 0;
+        pointer-events: none;
+        visibility: hidden;
+      }
+      /* Perspective holographic cleanroom deck grid */
+      .boot-grid-wrap {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+        pointer-events: none;
+        mask-image: radial-gradient(ellipse 84% 72% at 50% 54%, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.28) 54%, transparent 86%);
+        -webkit-mask-image: radial-gradient(ellipse 84% 72% at 50% 54%, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.28) 54%, transparent 86%);
+      }
+      .boot-grid {
+        position: absolute;
+        left: -40%;
+        right: -40%;
+        bottom: -24%;
+        height: 76%;
+        background-image:
+          linear-gradient(to right, rgba(56, 189, 248, 0.14) 1px, transparent 1px),
+          linear-gradient(to bottom, rgba(34, 229, 197, 0.14) 1px, transparent 1px);
+        background-size: 54px 54px;
+        transform-origin: 50% 100%;
+        transform: perspective(680px) rotateX(68deg) translate3d(0, 0, 0);
+        animation: bootGridFlow 8s linear infinite;
+        opacity: 0.72;
+      }
+      .boot-grid-horizon {
+        position: absolute;
+        left: 12%;
+        right: 12%;
+        top: 50%;
+        height: 1px;
+        background: linear-gradient(90deg, transparent 0%, rgba(56, 189, 248, 0.22) 25%, rgba(34, 229, 197, 0.52) 50%, rgba(56, 189, 248, 0.22) 75%, transparent 100%);
+        filter: blur(0.4px);
+        opacity: 0.55;
+      }
+      /* Ambient optical studio auras */
+      .boot-aura {
+        position: absolute;
+        left: 50%;
+        top: 44%;
+        width: min(640px, 92vw);
+        height: min(640px, 92vw);
+        transform: translate3d(-50%, -50%, 0);
+        border-radius: 50%;
+        background:
+          radial-gradient(circle at 46% 46%, rgba(34, 229, 197, 0.16) 0%, rgba(56, 189, 248, 0.08) 36%, transparent 70%);
+        filter: blur(18px);
+        pointer-events: none;
+        animation: bootAuraBreath 4.2s ease-in-out infinite;
+      }
+      /* Sweeping laser calibration scanline */
+      .boot-scanline {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 0;
+        height: 2px;
+        background: linear-gradient(90deg, transparent 0%, rgba(56, 189, 248, 0.16) 18%, rgba(34, 229, 197, 0.78) 50%, rgba(56, 189, 248, 0.16) 82%, transparent 100%);
+        box-shadow: 0 0 22px 2px rgba(34, 229, 197, 0.36);
+        opacity: 0.45;
+        pointer-events: none;
+        will-change: transform, opacity;
+        animation: bootScanSweep 4.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      }
+      /* Optical corner brackets & telemetry labels */
+      .boot-corners {
+        position: absolute;
+        inset: 18px;
+        pointer-events: none;
+      }
+      .boot-corners i {
+        position: absolute;
+        width: 22px;
+        height: 22px;
+        border-color: rgba(34, 229, 197, 0.48);
+        border-style: solid;
+      }
+      .boot-corners i:nth-child(1) { top: 0; left: 0; border-width: 1.5px 0 0 1.5px; border-radius: 4px 0 0 0; }
+      .boot-corners i:nth-child(2) { top: 0; right: 0; border-width: 1.5px 1.5px 0 0; border-radius: 0 4px 0 0; }
+      .boot-corners i:nth-child(3) { bottom: 0; left: 0; border-width: 0 0 1.5px 1.5px; border-radius: 0 0 0 4px; }
+      .boot-corners i:nth-child(4) { bottom: 0; right: 0; border-width: 0 1.5px 1.5px 0; border-radius: 0 0 4px 0; }
+
+      .boot-corner-meta {
+        position: absolute;
+        font-family: 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
+        font-size: 10.5px;
+        letter-spacing: 0.14em;
+        color: rgba(154, 198, 224, 0.58);
+        text-transform: uppercase;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        pointer-events: none;
+      }
+      .boot-corner-meta.tl { top: 28px; left: 32px; }
+      .boot-corner-meta.tr { top: 28px; right: 32px; }
+      .boot-corner-meta.bl { bottom: 26px; left: 32px; }
+      .boot-corner-meta.br { bottom: 26px; right: 32px; font-variant-numeric: tabular-nums; color: rgba(34, 229, 197, 0.78); }
+      .boot-live-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: #22e5c5;
+        box-shadow: 0 0 10px rgba(34, 229, 197, 0.9);
+        animation: bootBlink 1.5s ease-in-out infinite;
+      }
+      /* Center stage assembly */
+      .boot-stage {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        width: min(460px, 92vw);
+        padding: 20px 16px;
+        transition: transform 0.68s cubic-bezier(0.22, 1, 0.36, 1), filter 0.68s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.52s ease;
+      }
+      #bootSplash.is-exiting .boot-stage {
+        transform: scale(1.09) translate3d(0, -10px, 0);
+        filter: blur(6px);
+        opacity: 0;
+      }
+      /* Holographic Reactor Core */
+      .boot-reactor {
+        position: relative;
+        width: 224px;
+        height: 224px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 22px;
+      }
+      .boot-reactor svg.boot-rings {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+      }
+      .boot-ring-cw {
+        transform-origin: 130px 130px;
+        animation: bootSpinCW 34s linear infinite;
+      }
+      .boot-ring-ccw {
+        transform-origin: 130px 130px;
+        animation: bootSpinCCW 13s linear infinite;
+      }
+      .boot-ring-progress {
+        transform-origin: 130px 130px;
+        transform: rotate(-90deg);
+        filter: drop-shadow(0 0 7px rgba(34, 229, 197, 0.68));
+      }
+      .boot-radar {
+        position: absolute;
+        width: 146px;
+        height: 146px;
+        border-radius: 50%;
+        background: conic-gradient(from 0deg, rgba(34, 229, 197, 0.24) 0deg, rgba(56, 189, 248, 0.08) 44deg, transparent 86deg, transparent 360deg);
+        animation: bootSpinCW 3.1s linear infinite;
+        pointer-events: none;
+      }
+      .boot-core-disk {
+        position: relative;
+        z-index: 2;
+        width: 118px;
+        height: 118px;
+        border-radius: 50%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        background:
+          radial-gradient(circle at 35% 28%, rgba(36, 72, 102, 0.68) 0%, rgba(9, 20, 34, 0.92) 64%, rgba(5, 11, 20, 0.96) 100%);
+        border: 1px solid rgba(164, 232, 255, 0.26);
+        box-shadow:
+          inset 0 1px 1px rgba(255, 255, 255, 0.18),
+          inset 0 -10px 24px rgba(34, 229, 197, 0.08),
+          0 0 36px rgba(34, 229, 197, 0.16);
+      }
+      .boot-core-logo {
+        width: 36px;
+        height: 36px;
+        color: #5cf5dc;
+        filter: drop-shadow(0 0 10px rgba(34, 229, 197, 0.72));
+        animation: bootHexPulse 2.4s ease-in-out infinite;
+      }
+      .boot-pct {
+        font-family: 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
+        font-size: 20px;
+        font-weight: 700;
+        line-height: 1;
+        letter-spacing: 0.04em;
+        font-variant-numeric: tabular-nums;
+        color: #f2fbff;
+        text-shadow: 0 0 14px rgba(56, 189, 248, 0.45);
+      }
+      #bootSplash .boot-pct small {
+        font: 600 11px/1 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
+        color: #22e5c5;
+        letter-spacing: 0;
+        margin-left: 1px;
+      }
+      .boot-shockwave {
+        position: absolute;
+        inset: 22px;
+        border-radius: 50%;
+        border: 1.5px solid rgba(34, 229, 197, 0.85);
+        opacity: 0;
+        transform: scale(0.84);
+        pointer-events: none;
+      }
+      #bootSplash.is-ready .boot-shockwave {
+        animation: bootShockwave 0.72s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      }
+      #bootSplash.is-ready .boot-core-disk {
+        border-color: rgba(94, 245, 218, 0.72);
+        box-shadow:
+          inset 0 1px 2px rgba(255, 255, 255, 0.32),
+          0 0 46px rgba(34, 229, 197, 0.42);
+      }
+      /* Brand Header */
+      .boot-brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 6px;
+      }
+      .boot-brand-title {
+        margin: 0;
+        font-size: 32px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        line-height: 1.1;
+        background: linear-gradient(180deg, #ffffff 0%, #d4eeff 62%, #86d8f5 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      .boot-brand-pill {
+        font-family: 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.16em;
+        color: #7ef9e5;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: rgba(20, 62, 72, 0.56);
+        border: 1px solid rgba(34, 229, 197, 0.42);
+        box-shadow: 0 0 18px rgba(34, 229, 197, 0.16);
+      }
+      .boot-subtitle {
+        margin: 0 0 20px;
+        font-size: 12.5px;
+        letter-spacing: 0.14em;
+        color: rgba(164, 196, 218, 0.78);
+        text-align: center;
+      }
+      /* 8-Channel Flex Pipette Diagnostic Array */
+      .boot-channels {
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        gap: 8px;
+        height: 22px;
+        margin-bottom: 18px;
+      }
+      .boot-ch {
+        width: 18px;
+        height: 5px;
+        border-radius: 999px;
+        background: rgba(112, 168, 204, 0.18);
+        border: 1px solid rgba(112, 206, 240, 0.16);
+        transition: background-color 0.28s ease, border-color 0.28s ease, box-shadow 0.28s ease, height 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .boot-ch.is-active {
+        height: 11px;
+        background: linear-gradient(180deg, #7ef9e5 0%, #22e5c5 55%, #38bdf8 100%);
+        border-color: rgba(165, 250, 236, 0.72);
+        box-shadow: 0 0 12px rgba(34, 229, 197, 0.58);
+      }
+      /* Progress Rail */
+      .boot-rail-wrap {
+        width: 100%;
+        max-width: 380px;
+        margin-bottom: 12px;
+      }
+      .boot-rail {
+        position: relative;
+        height: 4px;
+        border-radius: 999px;
+        background: rgba(112, 180, 224, 0.14);
+        overflow: hidden;
+        border: 1px solid rgba(140, 214, 246, 0.12);
+      }
+      .boot-rail-fill {
+        position: relative;
+        width: 0%;
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #0ea5e9 0%, #22e5c5 62%, #c4fff4 100%);
+        box-shadow: 0 0 14px rgba(34, 229, 197, 0.78);
+      }
+      .boot-rail-fill::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.68) 50%, transparent 100%);
+        transform: translateX(-100%);
+        animation: bootShimmer 1.6s ease-in-out infinite;
+      }
+      .boot-status-row {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-height: 20px;
+        margin-bottom: 18px;
+        font-family: 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
+        font-size: 11.5px;
+        letter-spacing: 0.04em;
+        color: rgba(204, 232, 248, 0.88);
+        text-align: center;
+      }
+      .boot-status-text {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 390px;
+      }
+      /* 4 Subsystem Diagnostic Pills */
+      .boot-modules {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 8px;
+        width: 100%;
+        max-width: 420px;
+      }
+      .boot-mod {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 3px;
+        padding: 7px 6px;
+        border-radius: 10px;
+        background: rgba(9, 19, 32, 0.72);
+        border: 1px solid rgba(112, 206, 240, 0.14);
+        transition: border-color 0.25s ease, background-color 0.25s ease, box-shadow 0.25s ease;
+      }
+      .boot-mod-label {
+        font-family: 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
+        font-size: 9.5px;
+        letter-spacing: 0.12em;
+        color: rgba(143, 174, 198, 0.74);
+      }
+      .boot-mod-state {
+        font-family: 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        color: rgba(124, 154, 178, 0.62);
+      }
+      .boot-mod[data-state="active"] {
+        border-color: rgba(56, 189, 248, 0.44);
+        background: rgba(14, 34, 54, 0.82);
+        box-shadow: 0 0 16px rgba(56, 189, 248, 0.14);
+      }
+      .boot-mod[data-state="active"] .boot-mod-state {
+        color: #7dd3fc;
+      }
+      .boot-mod[data-state="done"] {
+        border-color: rgba(34, 229, 197, 0.44);
+        background: rgba(11, 38, 44, 0.76);
+        box-shadow: 0 0 14px rgba(34, 229, 197, 0.12);
+      }
+      .boot-mod[data-state="done"] .boot-mod-label {
+        color: rgba(208, 244, 240, 0.9);
+      }
+      .boot-mod[data-state="done"] .boot-mod-state {
+        color: #34f5d6;
+      }
+
+      @keyframes bootGridFlow {
+        from { background-position: 0 0; }
+        to { background-position: 0 54px; }
+      }
+      @keyframes bootAuraBreath {
+        0%, 100% { transform: translate3d(-50%, -50%, 0) scale(0.96); opacity: 0.82; }
+        50% { transform: translate3d(-50%, -50%, 0) scale(1.06); opacity: 1; }
+      }
+      @keyframes bootScanSweep {
+        0% { transform: translate3d(0, -10vh, 0); opacity: 0; }
+        12% { opacity: 0.5; }
+        88% { opacity: 0.42; }
+        100% { transform: translate3d(0, 110vh, 0); opacity: 0; }
+      }
+      @keyframes bootSpinCW {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
+      }
+      @keyframes bootSpinCCW {
+        from { transform: rotate(360deg); }
+        to { transform: rotate(0deg); }
+      }
+      @keyframes bootHexPulse {
+        0%, 100% { transform: scale(1); opacity: 0.92; }
+        50% { transform: scale(1.06); opacity: 1; }
+      }
+      @keyframes bootBlink {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.34; }
+      }
+      @keyframes bootShimmer {
+        0% { transform: translateX(-100%); }
+        100% { transform: translateX(220%); }
+      }
+      @keyframes bootShockwave {
+        0% { transform: scale(0.84); opacity: 0.95; }
+        100% { transform: scale(1.52); opacity: 0; }
+      }
+      @media (max-width: 640px) {
+        .boot-reactor { width: 186px; height: 186px; margin-bottom: 18px; }
+        .boot-radar { width: 122px; height: 122px; }
+        .boot-core-disk { width: 100px; height: 100px; }
+        .boot-core-logo { width: 30px; height: 30px; }
+        .boot-pct { font-size: 17px; }
+        .boot-brand-title { font-size: 26px; }
+        .boot-subtitle { font-size: 11px; letter-spacing: 0.08em; }
+        .boot-corner-meta.tr, .boot-corner-meta.bl { display: none; }
+        .boot-corner-meta.tl { top: 20px; left: 22px; font-size: 9.5px; }
+        .boot-corner-meta.br { bottom: 20px; right: 22px; font-size: 9.5px; }
+        .boot-corners { inset: 12px; }
+        .boot-ch { width: 14px; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .boot-grid, .boot-aura, .boot-scanline, .boot-ring-cw, .boot-ring-ccw, .boot-radar, .boot-core-logo, .boot-live-dot, .boot-rail-fill::after {
+          animation: none !important;
+        }
+      }
+    </style>
+    <link rel="stylesheet" href="src/style.css?v=hitech-9" />
     <link rel="stylesheet" href="src/labware-library.css?v=hitech-3" />
+    <link rel="stylesheet" href="src/labware-vault-ui.css?v=vault-5" />
+    <link rel="stylesheet" href="src/liquid-glass-theme.css?v=lg-9" />
   </head>
-  <body class="stage-mode">
+  <body class="stage-mode is-booting">
+    <div id="bootSplash" data-glass-skip="" role="status" aria-live="polite" aria-label="OpenPrep 仿真环境加载中">
+      <div class="boot-grid-wrap" aria-hidden="true">
+        <div class="boot-grid"></div>
+        <div class="boot-grid-horizon"></div>
+      </div>
+      <div class="boot-aura" aria-hidden="true"></div>
+      <div class="boot-scanline" aria-hidden="true"></div>
+      <div class="boot-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div class="boot-corner-meta tl" aria-hidden="true"><span class="boot-live-dot"></span><span>SYS // OPENPREP SIM OS</span></div>
+      <div class="boot-corner-meta tr" aria-hidden="true"><span>WEBGL2 · PBR · AGX STUDIO</span></div>
+      <div class="boot-corner-meta bl" aria-hidden="true"><span>DECK 4×4 · 8-CH FLEX · 5-BAY STACKER</span></div>
+      <div class="boot-corner-meta br" aria-hidden="true"><span id="bootTimer">T+00.00S</span></div>
+
+      <div class="boot-stage">
+        <div class="boot-reactor" aria-hidden="true">
+          <svg class="boot-rings" viewBox="0 0 260 260" fill="none">
+            <defs>
+              <linearGradient id="bootGradCyan" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#22e5c5" />
+                <stop offset="55%" stop-color="#38bdf8" />
+                <stop offset="100%" stop-color="#b4fff2" />
+              </linearGradient>
+            </defs>
+            <g class="boot-ring-cw">
+              <circle cx="130" cy="130" r="118" stroke="rgba(125,211,252,0.22)" stroke-width="1" stroke-dasharray="2 8.29" />
+              <path d="M130 5v8M130 247v8M5 130h8M247 130h8" stroke="rgba(34,229,197,0.72)" stroke-width="1.6" stroke-linecap="round" />
+            </g>
+            <g class="boot-ring-ccw">
+              <circle cx="130" cy="130" r="103" stroke="rgba(56,189,248,0.16)" stroke-width="1" stroke-dasharray="4 6" />
+              <circle cx="130" cy="130" r="103" stroke="rgba(34,229,197,0.68)" stroke-width="2" stroke-linecap="round" stroke-dasharray="68 256" />
+              <circle cx="130" cy="130" r="103" stroke="rgba(56,189,248,0.58)" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="34 290" stroke-dashoffset="-152" />
+            </g>
+            <circle cx="130" cy="130" r="86" stroke="rgba(112,206,240,0.13)" stroke-width="3.2" />
+            <circle id="bootRingProgress" class="boot-ring-progress" cx="130" cy="130" r="86" stroke="url(#bootGradCyan)" stroke-width="3.6" stroke-linecap="round" stroke-dasharray="540.35" stroke-dashoffset="540.35" />
+          </svg>
+          <div class="boot-radar"></div>
+          <div class="boot-shockwave"></div>
+          <div class="boot-core-disk">
+            <svg class="boot-core-logo" viewBox="0 0 24 24" fill="none">
+              <path d="M12 2.75L20 7.35v9.3L12 21.25 4 16.65v-9.3L12 2.75z" stroke="currentColor" stroke-width="1.65" />
+              <circle cx="12" cy="12" r="3.45" stroke="currentColor" stroke-width="1.65" />
+              <circle cx="12" cy="12" r="1.2" fill="currentColor" />
+            </svg>
+            <div class="boot-pct"><span id="bootPctVal">00</span><small>%</small></div>
+          </div>
+        </div>
+
+        <div class="boot-brand">
+          <h1 class="boot-brand-title">OpenPrep</h1>
+          <span class="boot-brand-pill">SIM OS</span>
+        </div>
+        <p class="boot-subtitle">高精度生物自动化数字孪生工作站</p>
+
+        <div class="boot-channels" id="bootChannels" aria-hidden="true">
+          <span class="boot-ch"></span><span class="boot-ch"></span><span class="boot-ch"></span><span class="boot-ch"></span>
+          <span class="boot-ch"></span><span class="boot-ch"></span><span class="boot-ch"></span><span class="boot-ch"></span>
+        </div>
+
+        <div class="boot-rail-wrap">
+          <div class="boot-rail">
+            <div class="boot-rail-fill" id="bootRailFill"></div>
+          </div>
+        </div>
+
+        <div class="boot-status-row">
+          <span class="boot-live-dot" aria-hidden="true"></span>
+          <span id="bootStatusText" class="boot-status-text">INITIALIZING ENGINE · 正在载入三维渲染引擎…</span>
+        </div>
+
+        <div class="boot-modules" aria-hidden="true">
+          <div class="boot-mod" data-boot-mod="engine" data-state="active">
+            <span class="boot-mod-label">ENGINE</span>
+            <span class="boot-mod-state">SYNC</span>
+          </div>
+          <div class="boot-mod" data-boot-mod="optics" data-state="wait">
+            <span class="boot-mod-label">OPTICS</span>
+            <span class="boot-mod-state">WAIT</span>
+          </div>
+          <div class="boot-mod" data-boot-mod="robotics" data-state="wait">
+            <span class="boot-mod-label">ROBOTICS</span>
+            <span class="boot-mod-state">WAIT</span>
+          </div>
+          <div class="boot-mod" data-boot-mod="assets" data-state="wait">
+            <span class="boot-mod-label">ASSETS</span>
+            <span class="boot-mod-state">WAIT</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var CIRC = 540.35;
+        var startedAt = performance.now();
+        var splash = document.getElementById("bootSplash");
+        var ringEl = document.getElementById("bootRingProgress");
+        var pctEl = document.getElementById("bootPctVal");
+        var railEl = document.getElementById("bootRailFill");
+        var statusEl = document.getElementById("bootStatusText");
+        var timerEl = document.getElementById("bootTimer");
+        var chEls = Array.prototype.slice.call(document.querySelectorAll("#bootChannels .boot-ch"));
+        var modEls = {};
+        document.querySelectorAll("[data-boot-mod]").forEach(function (el) {
+          modEls[el.getAttribute("data-boot-mod")] = el;
+        });
+
+        var currentPct = 2;
+        var targetPct = 8;
+        var finished = false;
+        var dismissed = false;
+        var rafId = 0;
+        var minDisplayMs = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 250 : 950;
+        var modOrder = ["engine", "optics", "robotics", "assets"];
+
+        function setModuleState(key, state) {
+          var el = modEls[key];
+          if (!el) return;
+          el.setAttribute("data-state", state);
+          var st = el.querySelector(".boot-mod-state");
+          if (st) st.textContent = state === "done" ? "READY" : state === "active" ? "SYNC" : "WAIT";
+        }
+
+        function renderProgress(pct) {
+          var clamped = Math.max(0, Math.min(100, pct));
+          var shown = Math.round(clamped);
+          if (ringEl) ringEl.style.strokeDashoffset = (CIRC * (1 - clamped / 100)).toFixed(2);
+          if (pctEl) pctEl.textContent = shown < 10 ? "0" + shown : String(shown);
+          if (railEl) railEl.style.width = clamped.toFixed(1) + "%";
+          var lit = Math.floor((clamped / 100) * chEls.length + 0.001);
+          for (var i = 0; i < chEls.length; i++) {
+            chEls[i].classList.toggle("is-active", i < lit);
+          }
+          if (timerEl) {
+            var sec = (performance.now() - startedAt) / 1000;
+            timerEl.textContent = "T+" + (sec < 10 ? "0" : "") + sec.toFixed(2) + "S";
+          }
+        }
+
+        function tick() {
+          if (dismissed) return;
+          var diff = targetPct - currentPct;
+          if (Math.abs(diff) < 0.25) {
+            currentPct = targetPct;
+          } else {
+            currentPct += diff * (finished ? 0.28 : 0.16);
+          }
+          renderProgress(currentPct);
+          if (finished && currentPct >= 99.6 && performance.now() - startedAt >= minDisplayMs) {
+            dismiss();
+            return;
+          }
+          rafId = requestAnimationFrame(tick);
+        }
+
+        function dismiss() {
+          if (dismissed) return;
+          dismissed = true;
+          cancelAnimationFrame(rafId);
+          renderProgress(100);
+          if (splash) {
+            splash.classList.add("is-ready");
+            if (statusEl) statusEl.textContent = "SYSTEM ONLINE · 数字孪生工作站就绪";
+          }
+          modOrder.forEach(function (m) { setModuleState(m, "done"); });
+          window.PrepAllLiquidGlass?.refreshAll?.();
+          setTimeout(function () {
+            document.body.classList.remove("is-booting");
+            if (splash) splash.classList.add("is-exiting");
+            window.PrepAllLiquidGlass?.refreshAll?.();
+            setTimeout(function () {
+              if (splash && splash.parentNode) splash.parentNode.removeChild(splash);
+              window.PrepAllLiquidGlass?.refreshAll?.();
+            }, 720);
+          }, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 80 : 340);
+        }
+
+        // Safety failsafe so boot splash can never hang forever
+        var failsafeTimer = setTimeout(function () {
+          if (!dismissed) dismiss();
+        }, 9000);
+
+        window.__openPrepBoot = {
+          setStage: function (activeMod, pct, text) {
+            if (dismissed) return;
+            if (typeof pct === "number" && pct > targetPct) targetPct = Math.min(99, pct);
+            if (text && statusEl) statusEl.textContent = text;
+            var idx = modOrder.indexOf(activeMod);
+            if (idx >= 0) {
+              for (var i = 0; i < modOrder.length; i++) {
+                setModuleState(modOrder[i], i < idx ? "done" : i === idx ? "active" : "wait");
+              }
+            }
+          },
+          finish: function () {
+            if (finished || dismissed) return;
+            finished = true;
+            clearTimeout(failsafeTimer);
+            targetPct = 100;
+            modOrder.forEach(function (m) { setModuleState(m, "done"); });
+            if (statusEl) statusEl.textContent = "SYSTEM ONLINE · 正在进入数字孪生工作站…";
+            // Fallback in case tab is hidden and rAF is throttled
+            setTimeout(function () {
+              if (!dismissed) dismiss();
+            }, 1200);
+          },
+          isDone: function () { return dismissed; }
+        };
+
+        renderProgress(currentPct);
+        rafId = requestAnimationFrame(tick);
+      })();
+    </script>
     <header class="top-shell">
       <div class="hdr-brand">
-        <div class="hdr-logo">
+        <a href="#station" id="brandHomeBtn" class="hdr-logo" title="返回实验室总览">
           <span class="hdr-brand-mark" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none">
               <path d="M12 2.75L20 7.35v9.3L12 21.25 4 16.65v-9.3L12 2.75z" stroke="currentColor" stroke-width="1.7" />
@@ -20,26 +702,7 @@
           </span>
           <strong>OpenPrep</strong>
           <span class="hdr-badge">SIM OS</span>
-        </div>
-        <nav class="hdr-mode-nav" aria-label="主工作区">
-          <a href="#station" data-nav="station" aria-current="page">
-            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2" y="2.5" width="12" height="9" rx="1.6" stroke="currentColor" stroke-width="1.35"/><path d="M5.5 13.5h5M8 11.5v2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/></svg>
-            <span>设备仿真</span>
-          </a>
-          <a href="#labware-library" data-nav="labware">
-            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="1.6" stroke="currentColor" stroke-width="1.35"/><circle cx="5.2" cy="6" r="1" fill="currentColor"/><circle cx="8" cy="6" r="1" fill="currentColor"/><circle cx="10.8" cy="6" r="1" fill="currentColor"/><circle cx="5.2" cy="9.8" r="1" fill="currentColor"/><circle cx="8" cy="9.8" r="1" fill="currentColor"/><circle cx="10.8" cy="9.8" r="1" fill="currentColor"/></svg>
-            <span>耗材库</span>
-          </a>
-        </nav>
-        <span id="runState" class="hdr-state" data-state="idle">待运行</span>
-      </div>
-      <div class="hdr-right">
-        <button type="button" id="hudTicker" class="hdr-ticker" data-open-drawer="steps" data-drawer-title="协议与执行步骤" title="点击展开执行步骤">
-          <span class="hdr-ticker-dot" aria-hidden="true"></span>
-          <span id="hudTickerText">初始化就绪</span>
-          <span id="hudProgressPct" class="hdr-ticker-pct">0%</span>
-        </button>
-        <span class="offline">离线工作站</span>
+        </a>
       </div>
     </header>
 
@@ -88,9 +751,11 @@
           <span class="hint-sep" aria-hidden="true"></span>
           <span class="hint-chip"><b>滚轮</b>缩放</span>
           <span class="hint-sep" aria-hidden="true"></span>
-          <span class="hint-chip"><b>点击屏幕</b>操控终端</span>
+          <span class="hint-chip"><b>点击设备</b>放大整机</span>
           <span class="hint-sep" aria-hidden="true"></span>
-          <span class="hint-chip"><b>点击板位</b>检视堆叠</span>
+          <span class="hint-chip"><b>点击耗材柜</b>浏览耗材库</span>
+          <span class="hint-sep" aria-hidden="true"></span>
+          <span class="hint-chip"><b>点击屏幕</b>操控终端</span>
         </div>
 
         <div class="stage-view-corner views">
@@ -101,18 +766,21 @@
                 <circle cx="8" cy="8" r="2.1" stroke="currentColor" stroke-width="1.35"/>
               </svg>
               <span class="view-label">视角</span>
-              <strong id="viewName">整机</strong>
+              <strong id="viewName">实验室</strong>
             </summary>
             <div class="view-options hdr-dropdown">
               <fieldset>
                 <legend>OVERVIEW · 总览</legend>
+                <button id="labView">实验室</button>
                 <button id="machineView">整机</button>
+                <button id="vaultView">3D 耗材柜</button>
                 <button id="iso">内部台面</button>
                 <button id="top">俯视</button>
                 <button id="follow">跟随动作</button>
               </fieldset>
               <fieldset>
                 <legend>SUBSYSTEMS · 部件近景</legend>
+                <button id="laptopView">OpenPrep 笔记本</button>
                 <button id="screenView">设备屏幕</button>
                 <button id="flexView">移液器近景</button>
                 <button id="bankView">通道端视</button>
@@ -126,7 +794,20 @@
           </details>
         </div>
 
-        <div class="stage-dock" aria-label="仿真与设备控制">
+        <div class="stage-bottom-hud">
+          <div class="stage-status-bar" aria-label="设备运行状态">
+            <span id="runState" class="hdr-state" data-state="idle">待运行</span>
+            <span class="stage-status-sep" aria-hidden="true"></span>
+            <button type="button" id="hudTicker" class="hdr-ticker" data-open-drawer="steps" data-drawer-title="协议与执行步骤" title="点击展开执行步骤">
+              <span class="hdr-ticker-dot" aria-hidden="true"></span>
+              <span id="hudTickerText">初始化就绪</span>
+              <span id="hudProgressPct" class="hdr-ticker-pct">0%</span>
+            </button>
+            <span class="stage-status-sep stage-status-sep-offline" aria-hidden="true"></span>
+            <span class="offline">离线工作站</span>
+          </div>
+
+          <div class="stage-dock" aria-label="仿真与设备控制">
           <div class="hdr-group transport">
             <button id="play" aria-label="开始仿真"><svg class="dock-ico" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.5 3.1v9.8a.6.6 0 0 0 .92.51l7.9-4.9a.6.6 0 0 0 0-1.02l-7.9-4.9a.6.6 0 0 0-.92.51Z"/></svg><span>开始</span></button>
             <button id="step" title="单步推进"><svg class="dock-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.5 3.8v8.4l5.8-4.2-5.8-4.2Z" fill="currentColor"/><path d="M11.8 3.6v8.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span>单步</span></button>
@@ -175,6 +856,7 @@
               <button type="button" role="menuitem" data-open-drawer="refs" data-drawer-title="设备与部件参考图">设备与部件参考图</button>
             </div>
           </details>
+          </div>
         </div>
       </div>
     </main>
@@ -248,9 +930,9 @@
             <figure><img loading="lazy" src="assets/reference/thermocycler.png" alt="PCR 模块参考图" /><figcaption>PCR 模块</figcaption></figure>
             <figure><img loading="lazy" src="assets/reference/temperature.png" alt="温控模块参考图" /><figcaption>温控模块</figcaption></figure>
             <figure><img loading="lazy" src="assets/reference/heater_shaker.png" alt="加热振荡模块参考图" /><figcaption>加热振荡模块</figcaption></figure>
-            <figure><img src="assets/hardware/robot1-pipette.png" alt="LHS 移液器悬臂与针筒排布" /><figcaption>移液器</figcaption></figure>
-            <figure><img src="assets/hardware/robot2-gripper.png" alt="LHS 抓手横梁与夹指" /><figcaption>抓手总成</figcaption></figure>
-            <figure><img src="assets/hardware/gripper-tool.png" alt="两根侧伸折弯夹指与末端夹持面" /><figcaption>侧向夹持夹具</figcaption></figure>
+            <figure><img loading="lazy" src="assets/hardware/robot1-pipette.png" alt="LHS 移液器悬臂与针筒排布" /><figcaption>移液器</figcaption></figure>
+            <figure><img loading="lazy" src="assets/hardware/robot2-gripper.png" alt="LHS 抓手横梁与夹指" /><figcaption>抓手总成</figcaption></figure>
+            <figure><img loading="lazy" src="assets/hardware/gripper-tool.png" alt="两根侧伸折弯夹指与末端夹持面" /><figcaption>侧向夹持夹具</figcaption></figure>
           </div>
         </section>
       </div>
@@ -281,6 +963,9 @@
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
     <script src="vendor/three.js"></script>
+    <script src="vendor/liquid-glass-engine.js?v=lg-5"></script>
+    <script src="src/liquid-glass-ui.js?v=lg-10"></script>
+    <script>window.__openPrepBoot?.setStage("engine", 24, "LOADING CATALOG · 载入设备拓扑与耗材库数据…");</script>
     <script src="data/device.js?v=stack-protocol-4"></script>
     <script src="data/labware-catalog.js?v=labware-sync-1"></script>
     <script src="src/device-model.js?v=pipette-z-3"></script>
@@ -288,15 +973,21 @@
     <script src="src/labware-3d.js?v=labware-sync-2"></script>
     <script src="src/labware-viewer.js?v=hitech-3"></script>
     <script src="src/labware-library.js?v=labware-sync-1"></script>
-    <script src="src/model-slots.js?v=studio-3d-2"></script>
-    <script src="src/post-fx.js?v=studio-3d-2"></script>
-    <script src="src/materials.js?v=hitech-3"></script>
-    <script src="src/modules-3d.js?v=labware-sync-2"></script>
-    <script src="src/robotics-3d.js?v=pipette-z-3"></script>
-    <script src="src/equipment-view.js?v=hitech-3"></script>
-    <script src="src/scene.js?v=hitech-3"></script>
+    <script src="src/labware-vault-ui.js?v=vault-3"></script>
+    <script>window.__openPrepBoot?.setStage("optics", 42, "LOADING OPTICS · 载入 PBR 材质与洁净室光学模块…");</script>
+    <script src="src/model-slots.js?v=studio-3d-4"></script>
+    <script src="src/post-fx.js?v=perf-6"></script>
+    <script src="src/materials.js?v=interior-real-2"></script>
+    <script src="src/modules-3d.js?v=zfix-1"></script>
+    <script src="src/robotics-3d.js?v=zfix-1"></script>
+    <script src="src/equipment-view.js?v=zfix-1"></script>
+    <script src="src/lab-vault-3d.js?v=vault-9"></script>
+    <script src="src/lab-room-3d.js?v=zfix-1"></script>
+    <script src="src/scene.js?v=interior-real-3"></script>
     <script src="src/stack-view.js?v=labware-sync-2"></script>
-    <script src="src/robot-client-ui.js?v=run-header-1"></script>
-    <script src="src/app.js?v=hitech-3"></script>
+    <script>window.__openPrepBoot?.setStage("optics", 56, "LOADING TERMINAL · 载入设备交互终端与控制内核…");</script>
+    <script src="src/robot-client-i18n.js?v=i18n-2"></script>
+    <script src="src/robot-client-ui.js?v=run-header-2"></script>
+    <script src="src/app.js?v=vault-3"></script>
   </body>
 </html>

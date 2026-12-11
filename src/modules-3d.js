@@ -12,6 +12,10 @@ window.PrepAllModules = (() => {
   function cyl(T, parent, x, y, z, rTop, rBottom, h, mat, segs = 18) {
     const m = new T.Mesh(new T.CylinderGeometry(rTop, rBottom, h, segs), mat);
     m.position.set(x, y, z);
+    if (Math.max(rTop, rBottom) <= 3.6) {
+      m.userData.noShadow = true;
+      m.castShadow = false;
+    }
     parent.add(m);
     return m;
   }
@@ -32,16 +36,54 @@ window.PrepAllModules = (() => {
     return s;
   }
 
+  // Normalize ExtrudeGeometry millimeter UVs so brushed/bead PBR maps tile realistically
+  function normalizeExtrudeUVs(geo, scale = 140) {
+    const uv = geo?.attributes?.uv;
+    if (!uv) return geo;
+    const inv = 1 / scale;
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, uv.getX(i) * inv, uv.getY(i) * inv);
+    }
+    uv.needsUpdate = true;
+    return geo;
+  }
+
+  function addHardwarePlaque(T, parent, x, y, z, w, h, title, subtitle, accent, warning = false, rotY = 0, rotX = 0) {
+    if (!window.PrepAllMaterials?.createHardwarePlaqueTexture) return null;
+    const tex = window.PrepAllMaterials.createHardwarePlaqueTexture(T, title, subtitle, accent, warning);
+    const mesh = new T.Mesh(
+      new T.PlaneGeometry(w, h),
+      new T.MeshStandardMaterial({
+        map: tex,
+        roughness: 0.36,
+        metalness: 0.28,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      }),
+    );
+    mesh.position.set(x, y, z);
+    mesh.rotation.y = rotY;
+    mesh.rotation.x = rotX;
+    mesh.userData.noShadow = true;
+    mesh.castShadow = false;
+    parent.add(mesh);
+    return mesh;
+  }
+
   function chamferedSlab(T, parent, x, y, z, w, h, d, r, mat) {
     const b = Math.min(0.85, h * 0.25);
-    const geo = new T.ExtrudeGeometry(roundedRectShape(T, Math.max(2, w - b * 2), Math.max(2, d - b * 2), r), {
-      depth: Math.max(0.8, h - b * 2),
-      bevelEnabled: true,
-      bevelSize: b,
-      bevelThickness: b,
-      bevelSegments: 2,
-      curveSegments: 10,
-    });
+    const geo = normalizeExtrudeUVs(
+      new T.ExtrudeGeometry(roundedRectShape(T, Math.max(2, w - b * 2), Math.max(2, d - b * 2), r), {
+        depth: Math.max(0.8, h - b * 2),
+        bevelEnabled: true,
+        bevelSize: b,
+        bevelThickness: b,
+        bevelSegments: 2,
+        curveSegments: 10,
+      }),
+      130,
+    );
     const m = new T.Mesh(geo, mat);
     m.rotation.x = -Math.PI / 2;
     m.position.set(x, y - h / 2 + b, z);
@@ -52,6 +94,8 @@ window.PrepAllModules = (() => {
   function addCoolingFins(T, parent, count, x, y, z, spacing, alongZ, height, depth, mat) {
     const geo = new T.BoxGeometry(alongZ ? depth : 1.5, height, alongZ ? 1.5 : depth);
     const fins = new T.InstancedMesh(geo, mat, count);
+    fins.userData.noShadow = true;
+    fins.castShadow = false;
     const m = new T.Matrix4();
     for (let i = 0; i < count; i++) {
       m.makeTranslation(
@@ -92,7 +136,7 @@ window.PrepAllModules = (() => {
     const host = new T.Group();
     const { xDimension: w, yDimension: d, zDimension: height } = def.dimensions;
     const grain = mats.anodizedDark?.roughnessMap || mats.brushedSilver?.roughnessMap || null;
-    const built = Labware3D.build(T, resolveCatalogDef(def), { separateTips: false, grainTexture: grain });
+    const built = Labware3D.build(T, resolveCatalogDef(def), { separateTips: false, grainTexture: grain, sharedMaterials: true, mergeStatic: true });
     const g = applyLabwareShadows(built.group);
     host.add(g);
 
@@ -153,8 +197,10 @@ window.PrepAllModules = (() => {
       hole.rotation.x = Math.PI / 2;
     }
 
-    // Front-left status LED bar
-    box(T, g, -w / 2 + 18, baseH - 6, d / 2 + 0.2, 20, 2.8, 0.8, mats.ledPcr);
+    // Front-left status LED bar inside recessed dark bezel + laser-etched Bioer PCR nameplate (clean Z clearance)
+    box(T, g, -w / 2 + 18, baseH - 6, d / 2 + 0.15, 24, 5.0, 0.9, mats.trimDark);
+    box(T, g, -w / 2 + 18, baseH - 6, d / 2 + 0.50, 20, 2.6, 0.8, mats.ledPcr);
+    addHardwarePlaque(T, g, w / 2 - 36, baseH - 6.2, d / 2 + 0.65, 44, 10.5, 'BIOER PCR-96', '4–99°C · HOT', '#3b82f6', true);
 
     // Rear upper thermal housing cowl
     const housingDepth = d * 0.47;
@@ -198,7 +244,7 @@ window.PrepAllModules = (() => {
     }
     const thickness = seatY - baseH - 2;
     const bed = new T.Mesh(
-      new T.ExtrudeGeometry(blockShape, { depth: thickness, bevelEnabled: false, curveSegments: 8 }),
+      normalizeExtrudeUVs(new T.ExtrudeGeometry(blockShape, { depth: thickness, bevelEnabled: false, curveSegments: 8 }), 110),
       mats.machinedBlockSilver,
     );
     bed.rotation.x = -Math.PI / 2;
@@ -214,10 +260,19 @@ window.PrepAllModules = (() => {
     const lid = new T.Group();
     host.add(lid);
     chamferedSlab(T, lid, 0, 10, 0, bw + 6, 14, bd + 8, 3, mats.anodizedSlateBlue);
+    box(T, lid, 0, 17.2, 0, bw - 8, 1.2, bd - 10, mats.brushedSilver);
+    addHardwarePlaque(T, lid, 0, 17.95, bd * 0.22, 46, 11.5, 'HEATED LID', '105°C · DO NOT TOUCH', '#f2b824', true, 0, -Math.PI / 2);
     box(T, lid, 0, 1.5, 0, bw + 1, 3, bd + 2, mats.machinedBlockSilver);
     for (const side of [-1, 1]) {
       box(T, lid, side * (bw / 2 + 4), 7, 0, 3, 10, bd * 0.72, mats.brushedSilver);
+      for (const lz of [-bd * 0.24, bd * 0.24]) {
+        const s = cyl(T, lid, side * (bw / 2 + 5.6), 7, lz, 1.4, 1.4, 0.8, mats.chromeRail, 10);
+        s.rotation.z = Math.PI / 2;
+      }
     }
+
+    window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, g, { mergeTransparent: false });
+    window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, lid, { mergeTransparent: false });
 
     const movePcrLid = (open) => {
       lid.position.set(
@@ -251,7 +306,9 @@ window.PrepAllModules = (() => {
         s.rotation.z = Math.PI / 2;
       }
     }
-    box(T, g, -w / 2 + 16, platform * 0.68, d / 2 - 1.4, 14, 2.4, 0.8, mats.ledHeat);
+    box(T, g, -w / 2 + 16, platform * 0.68, d / 2 - 1.55, 18, 4.4, 0.9, mats.trimDark);
+    box(T, g, -w / 2 + 16, platform * 0.68, d / 2 - 1.25, 14, 2.2, 0.8, mats.ledHeat);
+    addHardwarePlaque(T, g, w / 2 - 30, platform * 0.70, d / 2 - 1.25, 42, 10, 'HEATER-SHAKER', '200-2000 RPM · HOT', '#12c98d', true);
 
     const shakeStage = new T.Group();
     g.add(shakeStage);
@@ -270,6 +327,9 @@ window.PrepAllModules = (() => {
       }
     }
 
+    window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, g, { exclude: [shakeStage], mergeTransparent: false });
+    window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, shakeStage, { mergeTransparent: false });
+
     registerOverride('heater_shaker', host, g, { w, h, d });
     return { group: host, shakeStage };
   }
@@ -285,7 +345,8 @@ window.PrepAllModules = (() => {
 
     chamferedSlab(T, g, 0, 4.5, 0, w - 8, 9, d - 8, 3, mats.trimDark);
     chamferedSlab(T, g, 0, platform / 2 + 2, 0, w - 3, platform - 6, d - 4, 3.5, mats.anodizedGunmetal);
-    addCoolingFins(T, g, 27, -w * 0.39, platform * 0.44, d / 2 - 1.2, (w * 0.78) / 26, false, platform * 0.56, 2.2, mats.trimDark);
+    // Keep front cooling fins cleanly below the upper status LED & TEMP MODULE nameplate band
+    addCoolingFins(T, g, 27, -w * 0.39, platform * 0.37, d / 2 - 1.2, (w * 0.78) / 26, false, platform * 0.44, 2.2, mats.trimDark);
     addCoolingFins(T, g, 18, w / 2 - 1.2, platform * 0.48, -d * 0.38, (d * 0.76) / 17, true, platform * 0.54, 2.2, mats.trimDark);
 
     for (const side of [-1, 1]) {
@@ -305,7 +366,11 @@ window.PrepAllModules = (() => {
         s.rotation.z = Math.PI / 2;
       }
     }
-    box(T, g, -w / 2 + 16, platform * 0.76, d / 2 - 1.4, 16, 2.4, 0.8, mats.ledTemp);
+    box(T, g, -w / 2 + 16, platform * 0.76, d / 2 - 1.55, 20, 4.4, 0.9, mats.trimDark);
+    box(T, g, -w / 2 + 16, platform * 0.76, d / 2 - 1.25, 16, 2.2, 0.8, mats.ledTemp);
+    addHardwarePlaque(T, g, w / 2 - 30, platform * 0.76, d / 2 - 1.25, 42, 10, 'TEMP MODULE', '4–95°C PELTIER', '#1cb2e6', true);
+
+    window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, g, { mergeTransparent: false });
 
     registerOverride('temp', host, g, { w, h, d });
     return host;
@@ -325,10 +390,19 @@ window.PrepAllModules = (() => {
       box(T, g, side * (w / 2 - 4), h + 1, 0, 9.5, 3, d + 2, mats.brushedSilver);
       box(T, g, 0, h + 1, side * (d / 2 - 4), w + 2, 3, 9.5, mats.brushedSilver);
     }
+    // Corner stainless socket bolts on brushed rim
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        cyl(T, g, sx * (w / 2 - 4), h + 2.8, sz * (d / 2 - 4), 1.4, 1.4, 0.8, mats.chromeRail, 10);
+      }
+    }
     box(T, g, 0, 3, 0, w - 8, 6, d - 8, mats.trimDark);
     const liner = box(T, g, 0, 12, 0, w - 18, 2, d - 18, mats.brushedSilver);
     liner.rotation.z = 0.08;
-    box(T, g, 0, h - 12, d / 2 + 0.3, 64, 4, 0.6, mats.estopYellow);
+    box(T, g, 0, h - 10, d / 2 + 0.45, 68, 3.2, 0.8, mats.estopYellow);
+    addHardwarePlaque(T, g, 0, h - 24, d / 2 + 0.65, 56, 13.5, 'TIP WASTE', 'BIO-CHUTE · EJECT', '#efc022', true);
+
+    window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, g, { mergeTransparent: false });
 
     registerOverride('trash', host, g, { w, h, d });
     return host;
@@ -362,14 +436,17 @@ window.PrepAllModules = (() => {
     const inner = plateContour(T, pw - wallThick * 2, pd - wallThick * 2, innerR, innerCh);
     outer.holes.push(inner);
     const mesh = new T.Mesh(
-      new T.ExtrudeGeometry(outer, {
-        depth,
-        bevelEnabled: true,
-        bevelSize: 0.35,
-        bevelThickness: 0.35,
-        bevelSegments: 2,
-        curveSegments: 8,
-      }),
+      normalizeExtrudeUVs(
+        new T.ExtrudeGeometry(outer, {
+          depth,
+          bevelEnabled: true,
+          bevelSize: 0.35,
+          bevelThickness: 0.35,
+          bevelSegments: 2,
+          curveSegments: 8,
+        }),
+        110,
+      ),
       mat,
     );
     mesh.rotation.x = -Math.PI / 2;
@@ -380,7 +457,7 @@ window.PrepAllModules = (() => {
     const catDef = resolveCatalogDef(def);
     const [w, h, d] = ['xDimension', 'zDimension', 'yDimension'].map((k) => catDef.dimensions[k]);
     const grain = mats.anodizedDark?.roughnessMap || null;
-    const built = Labware3D.build(T, catDef, { separateTips: true, grainTexture: grain });
+    const built = Labware3D.build(T, catDef, { separateTips: true, grainTexture: grain, sharedMaterials: true, mergeStatic: true });
     const g = applyLabwareShadows(built.group);
 
     // Front 1D barcode sticker aligned flush on the tapered tip box wall
@@ -398,30 +475,35 @@ window.PrepAllModules = (() => {
     );
     sticker.position.set(0, stickerY, stickerZ);
     sticker.rotation.x = -Math.atan2(1.5, bodyH);
+    sticker.userData.noShadow = true;
     sticker.castShadow = false;
     g.add(sticker);
 
+    const tipSystem = built.tipSystem || null;
     const rackTips = new Map();
-    if (built.tips) {
-      for (const [name, { mesh: tipGroup }] of built.tips.entries()) {
-        applyLabwareShadows(tipGroup);
-        root.add(tipGroup);
+    if (tipSystem) {
+      applyLabwareShadows(tipSystem.group);
+      root.add(tipSystem.group);
+      tipSystem.homes = new Array(tipSystem.keys.length);
+      tipSystem.keys.forEach((name, idx) => {
         const home = model.well(location, 'tips', name);
-        tipGroup.position.fromArray(home);
-        rackTips.set(name, { tip: tipGroup, home });
-      }
+        tipSystem.homes[idx] = home;
+        tipSystem.setTransform(idx, home[0], home[1], home[2], 0, 1);
+        rackTips.set(name, { index: idx, home });
+      });
+      tipSystem.commit();
     }
 
     g.position.fromArray(model.seat(location, 'tips'));
     g.userData.slot = location;
-    return { group: g, rackTips };
+    return { group: g, rackTips, tipSystem };
   }
 
   function buildWellPlate(T, mats, type, def, location, model) {
     const catDef = resolveCatalogDef(def);
     const [w, h, d] = ['xDimension', 'zDimension', 'yDimension'].map((k) => catDef.dimensions[k]);
     const grain = mats.anodizedDark?.roughnessMap || null;
-    const built = Labware3D.build(T, catDef, { separateTips: false, grainTexture: grain });
+    const built = Labware3D.build(T, catDef, { separateTips: false, grainTexture: grain, sharedMaterials: true, mergeStatic: true });
     const g = applyLabwareShadows(built.group);
 
     // Front 1D barcode sticker flush on the hard-shell PCR skirt wall
@@ -434,6 +516,7 @@ window.PrepAllModules = (() => {
       }),
     );
     plateBarcode.position.set(0, h * 0.52, (d - 3.2) / 2 + 0.18);
+    plateBarcode.userData.noShadow = true;
     plateBarcode.castShadow = false;
     g.add(plateBarcode);
 
@@ -491,14 +574,14 @@ window.PrepAllModules = (() => {
 
     // L2: CNC-milled silver aluminum deepwell adapter D (7x11 concave star pillars + fluted perimeter teeth)
     const adapterGroup = applyLabwareShadows(
-      Labware3D.build(T, resolveCatalogDef(adapterDef), { separateTips: false, grainTexture: grain }).group,
+      Labware3D.build(T, resolveCatalogDef(adapterDef), { separateTips: false, grainTexture: grain, sharedMaterials: true, mergeStatic: true }).group,
     );
     adapterGroup.position.fromArray(model.seat(location, 'deepAdapter'));
     adapterGroup.userData.slot = location;
 
     // L3: Frosted translucent polypropylene 96-well 1.3 mL U-bottom deepwell plate
     const plateGroup = applyLabwareShadows(
-      Labware3D.build(T, resolveCatalogDef(plateDef), { separateTips: false, grainTexture: grain }).group,
+      Labware3D.build(T, resolveCatalogDef(plateDef), { separateTips: false, grainTexture: grain, sharedMaterials: true, mergeStatic: true }).group,
     );
     plateGroup.position.fromArray(model.seat(location, 'deepPlate'));
     plateGroup.userData.slot = location;
@@ -530,8 +613,10 @@ window.PrepAllModules = (() => {
     const railMaxX = Math.max(...xs) + rackW / 2 + 12;
     const railD = baseD + 6;
 
-    // Heavy anodized rear mounting beam & slotted support plate
-    box(T, root, midX, bankY - baseH - 9, rear + 7, right - left, 14, 14, mats.anodizedDark);
+    // Heavy anodized rear mounting beam & slotted support plate (merged static rail group)
+    const railGroup = new T.Group();
+    root.add(railGroup);
+    box(T, railGroup, midX, bankY - baseH - 9, rear + 7, right - left, 14, 14, mats.anodizedDark);
     const railShape = new T.Shape();
     railShape.moveTo(railMinX, -railD / 2);
     railShape.lineTo(railMaxX, -railD / 2);
@@ -548,26 +633,44 @@ window.PrepAllModules = (() => {
       railShape.holes.push(hole);
     }
     const railMesh = new T.Mesh(
-      new T.ExtrudeGeometry(railShape, { depth: 6, bevelEnabled: true, bevelSize: 0.5, bevelThickness: 0.5, bevelSegments: 1 }),
+      normalizeExtrudeUVs(
+        new T.ExtrudeGeometry(railShape, { depth: 6, bevelEnabled: true, bevelSize: 0.5, bevelThickness: 0.5, bevelSegments: 1 }),
+        240,
+      ),
       mats.anodizedCharcoal,
     );
     railMesh.rotation.x = -Math.PI / 2;
     railMesh.position.set(0, bankY - baseH - 6, bankZ + 4);
-    root.add(railMesh);
+    railGroup.add(railMesh);
+    // Front machined brushed-aluminum fascia strip & bolt row along stacker bank mounting rail
+    box(T, railGroup, midX, bankY - baseH - 3.0, bankZ + 4 + railD / 2 + 0.6, railMaxX - railMinX - 4, 5.2, 1.4, mats.brushedSilver);
+    for (const [, bay] of stackEntries) {
+      for (const bx of [-36, 36]) {
+        const b = cyl(T, railGroup, bay.x + bx, bankY - baseH - 3.0, bankZ + 4 + railD / 2 + 1.5, 1.4, 1.4, 0.8, mats.chromeRail, 8);
+        b.rotation.x = Math.PI / 2;
+      }
+    }
 
     for (const gx of [
       railMinX + 6,
       ...xs.slice(0, -1).map((x, i) => (x + xs[i + 1]) / 2),
       railMaxX - 6,
     ]) {
-      box(T, root, gx, bankY - baseH - 10, bankZ - 14, 6, 8, railD - 28, mats.anodizedDark);
+      box(T, railGroup, gx, bankY - baseH - 10, bankZ - 14, 6, 8, railD - 28, mats.anodizedDark);
     }
+    window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, railGroup, { mergeTransparent: false });
 
-    // Reusable stack labware builder synced directly with Labware3D
+    // Reusable stack labware builder synced directly with Labware3D (compact LOD for stored rear buffer stacks)
     const stackGrain = mats.anodizedDark?.roughnessMap || null;
     function makeStackLabware(kind) {
       const def = resolveCatalogDef(defs[kind === 'tips' ? 'tips' : 'reaction']);
-      const built = Labware3D.build(T, def, { separateTips: false, grainTexture: stackGrain });
+      const built = Labware3D.build(T, def, {
+        separateTips: false,
+        grainTexture: stackGrain,
+        detail: 'compact',
+        sharedMaterials: true,
+        mergeStatic: true,
+      });
       const item = applyLabwareShadows(built.group);
       item.rotation.y = Math.PI / 2;
       return item;
@@ -601,19 +704,35 @@ window.PrepAllModules = (() => {
       baseHole.closePath();
       baseShape.holes.push(baseHole);
       const baseMesh = new T.Mesh(
-        new T.ExtrudeGeometry(baseShape, { depth: baseH, bevelEnabled: true, bevelSize: 0.4, bevelThickness: 0.4, bevelSegments: 1 }),
+        normalizeExtrudeUVs(
+          new T.ExtrudeGeometry(baseShape, { depth: baseH, bevelEnabled: true, bevelSize: 0.4, bevelThickness: 0.4, bevelSegments: 1 }),
+          140,
+        ),
         mats.anodizedDark,
       );
       baseMesh.rotation.x = -Math.PI / 2;
       baseMesh.position.set(0, -baseH, 4);
       g.add(baseMesh);
+      // Permanent laser-etched metallic stacker bay ID plaque (S-1 .. S-5) cleanly proud of 0.4mm baseplate bevel
+      addHardwarePlaque(
+        T,
+        g,
+        0,
+        -baseH * 0.5,
+        baseD / 2 + 4.90,
+        42,
+        7.0,
+        `STACK ${key.toUpperCase()}`,
+        `${spec.layers}L BUFFER`,
+        '#28c8c0',
+      );
 
       for (const side of [-1, 1]) {
         box(T, g, side * (halfW - wallT - 1.8), 1.2, 2, 3.6, 2.4, baseD - 10, mats.trimDark);
         box(T, g, side * (halfW - wallT - 4.5), 1.2, baseD / 2 + 1, 7, 2.4, 4, mats.trimDark);
       }
 
-      // Brushed stainless steel side walls with horizontal shelf locking slots
+      // Brushed stainless steel side walls with horizontal shelf locking slots (normalized UVs)
       const wallShape = new T.Shape();
       wallShape.moveTo(-rackD / 2, -baseH + 1);
       wallShape.lineTo(rackD / 2, -baseH + 1);
@@ -630,33 +749,43 @@ window.PrepAllModules = (() => {
         slotHole.closePath();
         wallShape.holes.push(slotHole);
       }
-      const wallGeo = new T.ExtrudeGeometry(wallShape, {
-        depth: wallT,
-        bevelEnabled: true,
-        bevelSize: 0.25,
-        bevelThickness: 0.25,
-        bevelSegments: 1,
-      });
+      const wallGeo = normalizeExtrudeUVs(
+        new T.ExtrudeGeometry(wallShape, {
+          depth: wallT,
+          bevelEnabled: true,
+          bevelSize: 0.25,
+          bevelThickness: 0.25,
+          bevelSegments: 1,
+        }),
+        180,
+      );
       for (const side of [-1, 1]) {
         const wall = new T.Mesh(wallGeo, mats.stackWallSilver);
         wall.rotation.y = Math.PI / 2;
         wall.position.set(side * (halfW - wallT / 2) - wallT / 2, 0, 0);
         g.add(wall);
+        // Subtle chamfered front vertical edge trim & top stiffening bead
+        box(T, g, side * (halfW - wallT / 2), wallH + 0.6, 0, wallT + 0.8, 1.4, rackD + 0.6, mats.brushedSilver);
+        // Countersunk M4 side base bolts (matching buffer_module_s5.png)
         const exposed = (bayIdx === 0 && side === -1) || (bayIdx === stackEntries.length - 1 && side === 1);
         if (exposed) {
           for (const sz of [-44, 0, 44]) {
-            const screw = cyl(T, g, side * (halfW + 0.3), -baseH / 2, sz, 2.2, 2.2, 0.8, mats.chromeRail, 12);
+            const csk = cyl(T, g, side * (halfW + 0.36), -baseH / 2, sz, 3.1, 3.1, 0.55, mats.anodizedDark, 14);
+            csk.rotation.z = Math.PI / 2;
+            const screw = cyl(T, g, side * (halfW + 0.64), -baseH / 2, sz, 2.0, 2.0, 0.75, mats.chromeRail, 12);
             screw.rotation.z = Math.PI / 2;
           }
         }
       }
 
-      // Rear brushed sheet metal wall + fasteners
+      // Rear brushed sheet metal wall, stiffening ribs, PEM standoffs & optical plate-presence sensor blocks
       box(T, g, 0, wallH / 2, -rackD / 2 + wallT / 2, halfW * 2, wallH, wallT, mats.stackWallSilver);
       for (const side of [-1, 1]) {
         box(T, g, side * (rackW / 2 - 7), wallH / 2, -rackD / 2 + wallT + 0.8, 12, wallH - 4, 1.4, mats.stackShelfSilver);
-        for (const ry of [wallH - 12, wallH * 0.56]) {
-          const rivet = cyl(T, g, side * (rackW / 2 - 8), ry, -rackD / 2 + wallT + 2, 2.6, 2.6, 1.8, mats.chromeRail, 12);
+        for (const ry of [wallH - 12, wallH * 0.56, 22]) {
+          const boss = cyl(T, g, side * (rackW / 2 - 8), ry, -rackD / 2 + wallT + 1.6, 3.4, 3.4, 1.4, mats.anodizedCharcoal, 14);
+          boss.rotation.x = Math.PI / 2;
+          const rivet = cyl(T, g, side * (rackW / 2 - 8), ry, -rackD / 2 + wallT + 2.4, 2.1, 2.1, 1.4, mats.chromeRail, 12);
           rivet.rotation.x = Math.PI / 2;
         }
       }
@@ -666,7 +795,11 @@ window.PrepAllModules = (() => {
       for (let layer = 2; layer <= spec.layers; layer++) {
         const sy = spec.layerHeight * (layer - 1);
         box(T, g, 0, sy - 0.9, 2, shelfW, 1.8, shelfD, mats.stackShelfSilver);
-        box(T, g, 0, sy - 0.3, shelfD / 2 + 2.2, shelfW - 10, 2.2, 1.8, mats.brushedSilver);
+        // Folded 45° front lead-in lip (matching buffer_module_s5.png)
+        const lip = box(T, g, 0, sy - 0.55, shelfD / 2 + 2.5, shelfW - 8, 1.6, 3.2, mats.brushedSilver);
+        lip.rotation.x = 0.28;
+        // Optical presence sensor module tucked at rear center of each shelf
+        box(T, g, 0, sy + 4.0, -rackD / 2 + wallT + 3.2, 12, 5.2, 4.0, mats.anodizedDark);
         for (const side of [-1, 1]) {
           box(T, g, side * (shelfW / 2 - 2.4), sy + 2.1, 0, 5.4, 4.2, 102, mats.stackWallSilver);
           for (const tz of [-28, 28]) {
@@ -675,6 +808,7 @@ window.PrepAllModules = (() => {
         }
       }
 
+      window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, g, { mergeTransparent: false });
       registerOverride(`stack_${key}`, host, g, { w: rackW, h: wallH, d: baseD });
 
       // Occupied shelf labware sits on host so it remains visible even if frame GLB is overridden

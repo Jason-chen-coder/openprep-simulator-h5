@@ -12,6 +12,10 @@ window.PrepAllRobotics = (() => {
   function rod(T, parent, x, y, z, rTop, rBottom, h, mat, segs = 16) {
     const m = new T.Mesh(new T.CylinderGeometry(rTop, rBottom, h, segs), mat);
     m.position.set(x, y, z);
+    if (Math.max(rTop, rBottom) <= 2.6) {
+      m.userData.noShadow = true;
+      m.castShadow = false;
+    }
     parent.add(m);
     return m;
   }
@@ -31,8 +35,12 @@ window.PrepAllRobotics = (() => {
     return slot;
   }
 
-  function instanced(T, parent, geo, mat, positions) {
+  function instanced(T, parent, geo, mat, positions, noShadow = false) {
     const mesh = new T.InstancedMesh(geo, mat, positions.length);
+    if (noShadow) {
+      mesh.userData.noShadow = true;
+      mesh.castShadow = false;
+    }
     const m = new T.Matrix4();
     positions.forEach((p, i) => {
       m.makeTranslation(p[0], p[1], p[2]);
@@ -42,68 +50,131 @@ window.PrepAllRobotics = (() => {
     return mesh;
   }
 
+  // Normalize ExtrudeGeometry millimeter UVs so brushed/bead PBR maps tile at realistic scale
+  function normalizeExtrudeUVs(geo, scale = 180) {
+    const uv = geo?.attributes?.uv;
+    if (!uv) return geo;
+    const inv = 1 / scale;
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, uv.getX(i) * inv, uv.getY(i) * inv);
+    }
+    uv.needsUpdate = true;
+    return geo;
+  }
+
   function buildGantryFrame(T, mats, root, bounds) {
+    const gantryGroup = new T.Group();
+    gantryGroup.name = 'GantryStaticFrame';
+    root.add(gantryGroup);
     const { left, right, rear, front, railY } = bounds;
     const midX = (left + right) / 2;
     const midZ = (rear + front) / 2;
     const spanX = right - left;
     const spanZ = front - rear;
 
-    // Rear structural extruded aluminum columns + rear cantilevered X-axis rail (matching real machine)
+    // Rear structural extruded 4040 aluminum columns + rear cantilevered X-axis rail (matching real machine)
     // Upper side/front frame rails sit at topRailY (582mm), cleanly above the 568mm front window & Flex-8 beam.
     const topRailY = Math.max(railY + 118, 582);
+    const gussetBoltGeo = new T.CylinderGeometry(1.6, 1.6, 1.2, 8);
+    gussetBoltGeo.rotateZ(Math.PI / 2);
+    const gussetBoltPts = [];
     for (const x of [left, right]) {
-      box(T, root, x, (topRailY + 14) / 2, rear, 32, topRailY + 14, 32, mats.anodizedCharcoal);
-      box(T, root, x, (topRailY + 10) / 2, rear + 16.5, 11, topRailY - 12, 1.4, mats.brushedSilver);
-      box(T, root, x, 5, rear, 50, 10, 50, mats.anodizedDark);
-      for (const bx of [-17, 17]) {
-        for (const bz of [-17, 17]) {
-          rod(T, root, x + bx, 11, rear + bz, 2.5, 2.5, 2.2, mats.chromeRail, 6);
+      const inwardX = x === left ? 1 : -1;
+      box(T, gantryGroup, x, (topRailY + 14) / 2, rear, 32, topRailY + 14, 32, mats.anodizedCharcoal);
+      // 4040 T-slot machined recessed channels along column faces
+      box(T, gantryGroup, x, (topRailY + 10) / 2, rear + 16.2, 6, topRailY - 12, 1.2, mats.cabinetSeamDark);
+      box(T, gantryGroup, x + inwardX * 16.2, (topRailY + 10) / 2, rear, 1.2, topRailY - 12, 6, mats.cabinetSeamDark);
+      box(T, gantryGroup, x, (topRailY + 10) / 2, rear + 16.8, 12, topRailY - 14, 1.0, mats.brushedSilver);
+      // Heavy anodized flange footplate with chamfered collar & stainless hex anchor bolts
+      box(T, gantryGroup, x, 5, rear, 52, 10, 52, mats.anodizedDark);
+      box(T, gantryGroup, x, 11.2, rear, 40, 2.6, 40, mats.brushedSilver);
+      for (const bx of [-18, 18]) {
+        for (const bz of [-18, 18]) {
+          rod(T, gantryGroup, x + bx, 11.4, rear + bz, 2.5, 2.5, 2.4, mats.chromeRail, 6);
         }
       }
-      // Side upper structural frame beams above the window opening
-      box(T, root, x, topRailY, midZ, 24, 24, spanZ - 18, mats.anodizedDark);
-      box(T, root, x, topRailY + 13, midZ, 14, 2.4, spanZ - 22, mats.brushedSilver);
-      // Corner gussets at rear X-rail height
-      box(T, root, x, railY - 22, rear + 22, 24, 28, 22, mats.brushedSilver);
+      // Side upper structural 4040 frame beams above the window opening with T-slot groove
+      box(T, gantryGroup, x, topRailY, midZ, 24, 24, spanZ - 18, mats.anodizedDark);
+      box(T, gantryGroup, x + inwardX * 12.2, topRailY, midZ, 1.0, 5.5, spanZ - 24, mats.cabinetSeamDark);
+      box(T, gantryGroup, x, topRailY + 13, midZ, 14, 2.4, spanZ - 22, mats.brushedSilver);
+      // CNC machined corner gusset plates & bolt pairs at rear X-rail height
+      box(T, gantryGroup, x, railY - 22, rear + 22, 24, 28, 22, mats.brushedSilver);
+      box(T, gantryGroup, x + inwardX * 12.2, railY - 22, rear + 22, 1.6, 20, 14, mats.anodizedCharcoal);
+      for (const gy of [railY - 28, railY - 16]) {
+        gussetBoltPts.push([x + inwardX * 13.2, gy, rear + 22]);
+      }
     }
+    instanced(T, gantryGroup, gussetBoltGeo, mats.chromeRail, gussetBoltPts, true);
     // Upper front structural tie-beam hidden above the 568mm front glass window opening
-    box(T, root, midX, topRailY, front, spanX + 24, 22, 22, mats.anodizedDark);
+    box(T, gantryGroup, midX, topRailY, front, spanX + 24, 22, 22, mats.anodizedDark);
 
-    // Heavy rear X-axis beam with brushed rail backing, chrome linear guideway & bolt array (no mid-window front bar!)
+    // Heavy rear X-axis beam with brushed rail backing, chrome linear guideway & bolt array
     const boltGeo = new T.CylinderGeometry(1.9, 1.9, 1.2, 8);
     boltGeo.rotateX(Math.PI / 2);
+    const topBoltGeo = new T.CylinderGeometry(1.5, 1.5, 0.9, 8);
+    const sensorLedMat = new T.MeshStandardMaterial({
+      color: 0xffb020,
+      emissive: 0xff8c00,
+      emissiveIntensity: 1.5,
+      roughness: 0.2,
+    });
     {
       const z = rear;
       const inward = 1;
-      box(T, root, midX, railY, z, spanX + 26, 28, 26, mats.anodizedDark);
-      box(T, root, midX, railY + 1, z + inward * 13.6, spanX - 10, 18, 1.8, mats.brushedSilver);
+      box(T, gantryGroup, midX, railY, z, spanX + 26, 28, 26, mats.anodizedDark);
+      box(T, gantryGroup, midX, railY + 1, z + inward * 13.6, spanX - 10, 18, 1.8, mats.brushedSilver);
+      box(T, gantryGroup, midX, railY - 10, z + inward * 13.4, spanX - 14, 3.2, 1.4, mats.cabinetSeamDark);
       const pts = [];
-      for (let x = left + 20; x < right - 10; x += 36) pts.push([x, railY + 1, z + inward * 14.8]);
-      instanced(T, root, boltGeo, mats.trimDark, pts);
-      // Polished chrome linear profile rail on top
-      box(T, root, midX, railY + 17, z, spanX, 8, 12, mats.chromeRail);
+      const topPts = [];
+      for (let x = left + 20; x < right - 10; x += 36) {
+        pts.push([x, railY + 1, z + inward * 14.8]);
+        topPts.push([x, railY + 21.3, z]);
+      }
+      instanced(T, gantryGroup, boltGeo, mats.trimDark, pts, true);
+      instanced(T, gantryGroup, topBoltGeo, mats.anodizedDark, topPts, true);
+      // Polished hard-chrome HIWIN linear profile rail + shoulder steps
+      box(T, gantryGroup, midX, railY + 14.2, z, spanX, 3.4, 15, mats.anodizedCharcoal);
+      box(T, gantryGroup, midX, railY + 18.2, z, spanX, 6.2, 11.4, mats.chromeRail);
+      // Inductive home/limit end-stop bumper assemblies
       for (const ex of [left + 12, right - 12]) {
-        box(T, root, ex, railY + 16, z, 8, 12, 18, mats.estopRed);
+        box(T, gantryGroup, ex, railY + 16, z, 9, 13, 19, mats.anodizedDark);
+        box(T, gantryGroup, ex, railY + 17, z + 9.8, 7.5, 7, 1.6, mats.estopRed);
+        box(T, gantryGroup, ex, railY + 22.8, z + 5.5, 2.6, 2.2, 2.6, sensorLedMat);
       }
     }
 
-    // Rear black articulated cable drag chain
+    // Rear articulated igus-style cable drag chain with cross-ribs & braided umbilical
     const chainZ = rear + 18;
     const chainX0 = 40;
     const chainX1 = 460;
     const midChain = (chainX0 + chainX1) / 2;
-    box(T, root, midChain, railY + 26, chainZ, chainX1 - chainX0, 4, 20, mats.trimDark);
-    box(T, root, midChain, railY + 48, chainZ, chainX1 - chainX0 - 60, 4, 20, mats.trimDark);
+    box(T, gantryGroup, midChain, railY + 26, chainZ, chainX1 - chainX0, 3.5, 21, mats.anodizedDark);
+    box(T, gantryGroup, midChain, railY + 48, chainZ, chainX1 - chainX0 - 60, 3.5, 21, mats.anodizedDark);
     const links = [];
-    for (let x = chainX0 + 6; x < chainX1; x += 8) links.push([x, railY + 34, chainZ]);
-    for (let x = chainX0 + 36; x < chainX1 - 30; x += 8) links.push([x, railY + 42, chainZ]);
-    instanced(T, root, new T.BoxGeometry(4.4, 12, 20.4), mats.rubberBlack, links.slice(0, 52));
-    const loop = new T.Mesh(new T.TorusGeometry(11, 3.0, 8, 18, Math.PI), mats.rubberBlack);
+    for (let x = chainX0 + 6; x < chainX1; x += 9) links.push([x, railY + 34, chainZ]);
+    for (let x = chainX0 + 36; x < chainX1 - 30; x += 9) links.push([x, railY + 42, chainZ]);
+    instanced(T, gantryGroup, new T.BoxGeometry(5.2, 12.4, 21.4), mats.rubberBlack, links.slice(0, 62), true);
+    // Internal flexible umbilical hose visible inside drag chain curve
+    harness(
+      T,
+      gantryGroup,
+      [
+        [chainX1 - 32, railY + 42, chainZ],
+        [chainX0 + 18, railY + 45, chainZ],
+        [chainX0 - 8, railY + 37, chainZ],
+        [chainX0 + 18, railY + 29, chainZ],
+        [chainX1 - 12, railY + 29, chainZ],
+      ],
+      2.6,
+      mats.anodizedCharcoal,
+    );
+    const loop = new T.Mesh(new T.TorusGeometry(11, 3.2, 8, 18, Math.PI), mats.rubberBlack);
     loop.rotation.z = Math.PI / 2;
-    loop.scale.set(1, 1, 3.1);
+    loop.scale.set(1, 1, 3.2);
     loop.position.set(chainX0, railY + 37, chainZ);
-    root.add(loop);
+    gantryGroup.add(loop);
+
+    window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, gantryGroup, { mergeTransparent: false });
   }
 
   function buildFlex8Assembly(T, mats, root, bounds, model, cabinet, onTextureReady) {
@@ -167,11 +238,26 @@ window.PrepAllRobotics = (() => {
         cheekShape.holes.push(stadium(new T.Path(), slotCx, y, 16, 5.2));
       }
     }
-    const cheekGeo = new T.ExtrudeGeometry(cheekShape, { depth: 4.5, bevelEnabled: false });
-    const cheekMat = new T.MeshStandardMaterial({
-      color: 0x16191f,
+    const cheekGeo = normalizeExtrudeUVs(
+      new T.ExtrudeGeometry(cheekShape, {
+        depth: 4.5,
+        bevelEnabled: true,
+        bevelSize: 0.45,
+        bevelThickness: 0.45,
+        bevelSegments: 1,
+      }),
+      200,
+    );
+    const cheekMat = new T.MeshPhysicalMaterial({
+      color: 0x181d25,
       roughness: 0.28,
-      metalness: 0.52,
+      metalness: 0.66,
+      clearcoat: 0.30,
+      clearcoatRoughness: 0.24,
+      roughnessMap: mats.textures?.beadRoughness || null,
+      bumpMap: mats.textures?.beadBump || null,
+      bumpScale: 0.14,
+      envMapIntensity: 1.38,
     });
     for (const cz of [shellLeftZ, shellRightZ - 4.5]) {
       const cheek = new T.Mesh(cheekGeo, cheekMat);
@@ -179,22 +265,41 @@ window.PrepAllRobotics = (() => {
       beam.add(cheek);
     }
 
+    // Signature triple V-groove Delrin/stainless bearing roller carriage at front-top of Flex-8 beam (robot1-pipette.png)
+    const rollerX = beamLeft + 18;
+    const rollerY = beamTop + 20;
+    bbox(rollerX + 4, rollerY - 4, shellMid, 32, 16, shellDepth - 14, mats.anodizedCharcoal);
+    for (const [rx, ry] of [
+      [rollerX - 6, rollerY + 2],
+      [rollerX + 6, rollerY + 8],
+      [rollerX + 18, rollerY + 2],
+    ]) {
+      for (const rz of [shellLeftZ + 12, shellRightZ - 12]) {
+        const wheel = rod(T, beam, rx, ry, rz, 7.2, 7.2, 5.2, mats.isolatorWhite, 18);
+        wheel.rotation.x = Math.PI / 2;
+        const hub = rod(T, beam, rx, ry, rz, 3.6, 3.6, 6.2, mats.chromeRail, 14);
+        hub.rotation.x = Math.PI / 2;
+        const axle = rod(T, beam, rx, ry, rz, 1.8, 1.8, 7.0, mats.trimDark, 10);
+        axle.rotation.x = Math.PI / 2;
+      }
+    }
+
     // Gleaming micro-pin fastener dots dotted between ventilation slot rows on both cheeks (matching close-up photo)
-    const pinGeo = new T.CylinderGeometry(1.1, 1.1, 0.8, 8);
+    const pinGeo = new T.CylinderGeometry(1.1, 1.1, 0.9, 8);
     pinGeo.rotateX(Math.PI / 2);
     const pinPts = [];
     for (let col = 0; col < 8; col++) {
       const px = beamLeft + ((col + 0.5) * span) / 8;
       for (const py of [beamBot + 12, beamBot + 41, beamBot + 71]) {
-        pinPts.push([px - 10, py, shellRightZ + 0.25], [px + 10, py, shellRightZ + 0.25]);
-        pinPts.push([px - 10, py, shellLeftZ - 0.25], [px + 10, py, shellLeftZ - 0.25]);
+        pinPts.push([px - 10, py, shellRightZ + 0.55], [px + 10, py, shellRightZ + 0.55]);
+        pinPts.push([px - 10, py, shellLeftZ - 0.55], [px + 10, py, shellLeftZ - 0.55]);
       }
     }
-    instanced(T, beam, pinGeo, mats.chromeRail, pinPts);
+    instanced(T, beam, pinGeo, mats.chromeRail, pinPts, true);
 
-    // Signature gleaming brushed-silver horizontal top linear-rail ledge along BOTH cheeks (matching photo)
+    // Signature gleaming brushed-silver horizontal top linear-rail ledge overhanging BOTH beveled cheeks
     for (const sz of [shellLeftZ + 2.5, shellRightZ - 2.5]) {
-      bbox(beamCenter, beamTop + 6, sz, span, 12, 6, mats.brushedSilver);
+      bbox(beamCenter, beamTop + 6, sz, span, 12, 7.6, mats.brushedSilver);
       bbox(beamCenter, beamTop + 13.5, sz, span - 8, 3.2, 4.5, mats.chromeRail);
     }
     // Upper left structural perforated silver side rail with circular weight-relief cutouts (matching video frame 3)
@@ -210,7 +315,7 @@ window.PrepAllRobotics = (() => {
       upperTruss.holes.push(hole);
     }
     const trussMesh = new T.Mesh(
-      new T.ExtrudeGeometry(upperTruss, { depth: 4, bevelEnabled: false }),
+      normalizeExtrudeUVs(new T.ExtrudeGeometry(upperTruss, { depth: 4, bevelEnabled: false }), 180),
       mats.brushedSilver,
     );
     trussMesh.position.set(beamLeft + 8, 0, shellLeftZ + 3);
@@ -242,12 +347,28 @@ window.PrepAllRobotics = (() => {
       frontShape.holes.push(win);
     }
     const frontPlate = new T.Mesh(
-      new T.ExtrudeGeometry(frontShape, { depth: 5, bevelEnabled: false }),
+      normalizeExtrudeUVs(
+        new T.ExtrudeGeometry(frontShape, {
+          depth: 5,
+          bevelEnabled: true,
+          bevelSize: 0.45,
+          bevelThickness: 0.45,
+          bevelSegments: 1,
+        }),
+        140,
+      ),
       cheekMat,
     );
     frontPlate.rotation.y = -Math.PI / 2;
     frontPlate.position.set(beamLeft + 4, beamMidY + 5, shellMid);
     beam.add(frontPlate);
+    // Machined brushed-stainless mounting latch clip centered at upper front fascia (robot1-pipette.png)
+    bbox(beamLeft - 1.8, beamTop - 6, shellMid, 2.4, 24, 30, mats.brushedSilver);
+    for (const sz of [-9, -3, 3, 9]) {
+      bbox(beamLeft - 3.2, beamTop - 13, shellMid + sz, 1.0, 5.5, 2.2, mats.trimDark);
+    }
+    const latchPin = rod(T, beam, beamLeft - 3.2, beamTop + 2, shellMid, 3.0, 3.0, 1.4, mats.chromeRail, 12);
+    latchPin.rotation.z = Math.PI / 2;
 
     // Visible gleaming silver internal linear hardware inside left/right front cutout windows
     for (const side of [-1, 1]) {
@@ -258,8 +379,15 @@ window.PrepAllRobotics = (() => {
       }
     }
 
-    // Crisp dual yellow-black triangular hazard decals centered on matte-black front fascia
-    const endLabelMat = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0.06 });
+    // Crisp dual yellow-black triangular hazard decals centered cleanly proud of beveled front fascia (zero Z-fighting)
+    const endLabelMat = new T.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.42,
+      metalness: 0.06,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
     const endMarkings = new T.TextureLoader().load('assets/hardware/flex-end-markings.jpg', (tex) => {
       tex.colorSpace = T.SRGBColorSpace;
       endLabelMat.map = tex;
@@ -270,8 +398,13 @@ window.PrepAllRobotics = (() => {
     endLabelMat.map = endMarkings;
     const endLabel = new T.Mesh(new T.PlaneGeometry(frontW - 34, 48), endLabelMat);
     endLabel.rotation.y = -Math.PI / 2;
-    endLabel.position.set(beamLeft - 1.35, beamBot + 42, shellMid);
+    endLabel.position.set(beamLeft - 1.9, beamBot + 42, shellMid);
+    endLabel.userData.noShadow = true;
+    endLabel.castShadow = false;
     beam.add(endLabel);
+
+    window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, bridge, { exclude: [slide, beam], mergeTransparent: false });
+    window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, beam, { exclude: [endLabel], mergeTransparent: false });
 
     // Internal Y-carriage slide block tucked inside beam
     box(T, slide, 0, beamBot + 24 + model.gantryLift, 32, 42, 22, 64, mats.anodizedCharcoal);
@@ -286,13 +419,49 @@ window.PrepAllRobotics = (() => {
     const headFallback = new T.Group();
     flex.add(headFallback);
 
-    // Upper black electronic controller cassettes + blue ID tag riding above the silver top rail (matching photo & video)
+    // Upper black electronic controller cassettes + laser-etched FLEX-8 badge + cooling fins
     const tagBlueMat = new T.MeshStandardMaterial({ color: 0x1d7ef2, roughness: 0.34, metalness: 0.08 });
     box(T, headFallback, 4, beamTopLocal + 35, 22, 46, 56, 58, cheekMat);
     box(T, headFallback, 27.5, beamTopLocal + 53, 8, 2, 14, 18, tagBlueMat);
     box(T, headFallback, 4, beamTopLocal + 5, 32, 54, 8, 86, mats.brushedSilver);
+    // CNC cooling ribs on top of electronic cassette
+    for (let fi = -2; fi <= 2; fi++) {
+      box(T, headFallback, 4 + fi * 8.5, beamTopLocal + 64.5, 22, 2.2, 3.6, 54, mats.anodizedCharcoal);
+    }
+    if (window.PrepAllMaterials?.createHardwarePlaqueTexture) {
+      const flexPlaqueTex = window.PrepAllMaterials.createHardwarePlaqueTexture(
+        T,
+        'FLEX-8 PIPETTOR',
+        '8-CH INDEPENDENT · 1-1000 µL',
+        '#28c8c0',
+      );
+      const flexPlaque = new T.Mesh(
+        new T.PlaneGeometry(46, 11.5),
+        new T.MeshStandardMaterial({
+          map: flexPlaqueTex,
+          roughness: 0.36,
+          metalness: 0.25,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
+        }),
+      );
+      flexPlaque.rotation.y = Math.PI / 2;
+      flexPlaque.position.set(27.8, beamTopLocal + 28, 22);
+      flexPlaque.userData.noShadow = true;
+      flexPlaque.castShadow = false;
+      headFallback.add(flexPlaque);
+    }
+    window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, headFallback, { mergeTransparent: false });
 
-    const boardFinish = new T.MeshStandardMaterial({ color: 0x1c4a6e, roughness: 0.44, metalness: 0.18 });
+    const boardFinish = new T.MeshStandardMaterial({
+      color: 0x1c4a6e,
+      roughness: 0.44,
+      metalness: 0.18,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
     const boardTexture = new T.TextureLoader().load('assets/hardware/flex-board.jpg', (tex) => {
       tex.colorSpace = T.SRGBColorSpace;
       boardFinish.map = tex;
@@ -301,6 +470,7 @@ window.PrepAllRobotics = (() => {
       onTextureReady?.();
     });
     boardTexture.colorSpace = T.SRGBColorSpace;
+    boardFinish.map = boardTexture;
 
     const statusLedMat = new T.MeshStandardMaterial({
       color: 0x35f088,
@@ -308,7 +478,17 @@ window.PrepAllRobotics = (() => {
       emissiveIntensity: 1.8,
       roughness: 0.2,
     });
-    const bladeMat = new T.MeshStandardMaterial({ color: 0x181c22, roughness: 0.32, metalness: 0.48 });
+    const bladeMat = new T.MeshPhysicalMaterial({
+      color: 0x181d25,
+      roughness: 0.30,
+      metalness: 0.62,
+      clearcoat: 0.26,
+      clearcoatRoughness: 0.26,
+      roughnessMap: mats.textures?.beadRoughness || null,
+      bumpMap: mats.textures?.beadBump || null,
+      bumpScale: 0.12,
+      envMapIntensity: 1.35,
+    });
 
     // Dynamic translucent liquid column inside picked-up tips
     const liquidConeGeo = new T.CylinderGeometry(2.05, 0.32, 26, 14);
@@ -337,8 +517,14 @@ window.PrepAllRobotics = (() => {
       const motorX = side * 16;
       rod(T, motor, motorX, beamTopLocal + 13, 0, 4.1, 4.1, 14, mats.machinedBlockSilver, 16);
       rod(T, motor, motorX, beamTopLocal + 39, 0, 4.0, 4.0, 38, mats.anodizedCharcoal, 16);
-      rod(T, motor, motorX, beamTopLocal + 59, 0, 3.6, 3.6, 4, mats.trimDark, 14);
+      // Machined cooling groove rings + stainless encoder cap + micro wire connector
+      rod(T, motor, motorX, beamTopLocal + 29, 0, 4.35, 4.35, 2.2, mats.brushedSilver, 16);
+      rod(T, motor, motorX, beamTopLocal + 47, 0, 4.35, 4.35, 2.2, mats.brushedSilver, 16);
+      rod(T, motor, motorX, beamTopLocal + 59.5, 0, 3.6, 3.6, 4.2, mats.trimDark, 14);
+      rod(T, motor, motorX, beamTopLocal + 62.2, 0, 2.1, 2.1, 1.4, mats.chromeRail, 12);
       box(T, motor, motorX, beamTopLocal + 6, 0, 9.5, 4, 7.6, mats.brushedSilver);
+      box(T, motor, motorX + side * 3.8, beamTopLocal + 52, 0, 2.4, 5.2, 3.2, mats.isolatorWhite);
+      window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, motor, { mergeTransparent: false });
 
       // B) Stationary hanging 4+4 CNC vertical channel housing + chrome MGN rail + PCB + syringe barrel (moves only in Y!)
       const shoe = new T.Group();
@@ -348,6 +534,8 @@ window.PrepAllRobotics = (() => {
       // Outer precision matte-black vertical CNC housing blade (~103mm visible below beamBot, matching f35/f37 crops)
       const bladeX = side * 20.5;
       box(T, shoe, bladeX, housingMidY, 0, 10.2, housingH, 6.8, bladeMat);
+      // Chamfered brushed-titanium structural spine strip along outer edge of blade
+      box(T, shoe, bladeX + side * 5.05, housingMidY + 12, 0, 0.9, housingH - 36, 3.6, mats.anodizedCharcoal);
       // Inner structural web & lower beveled foot block
       box(T, shoe, side * 14.0, housingMidY + 2, 0, 5.2, housingH - 6, 4.2, mats.anodizedDark);
       box(T, shoe, side * 17.5, housingBot + 4, 0, 14.5, 9, 6.8, bladeMat);
@@ -371,19 +559,20 @@ window.PrepAllRobotics = (() => {
         scr.rotation.z = Math.PI / 2;
       }
 
-      // Vertical inner silver syringe barrel & cream nylon collar block inside central cavity (matching f35_crop center)
+      // Vertical inner silver syringe barrel, bronze anti-backlash nut & cream nylon collar block inside central cavity
       rod(T, shoe, side * 8.6, housingMidY + 14, 0, 2.3, 2.3, 46, mats.chromeRail, 14);
+      rod(T, shoe, side * 8.6, housingBot + 34, 0, 3.1, 3.1, 4.8, mats.copperAccent, 14);
       box(T, shoe, side * 8.6, housingBot + 24, 0, 5.6, 5.4, 6.2, mats.isolatorWhite);
 
-      // Vertical dark blue-teal driver PCB facing forward/inward between blade banks (matching video frame 1)
+      // Vertical dark blue-teal driver PCB facing forward/inward between blade banks (clean clearance from substrate)
       const pcbX = side * 7.8;
       box(T, shoe, pcbX, housingMidY - 6, 0, 4.6, 66, 1.8, mats.anodizedSlateBlue);
       const pcbFace = new T.Mesh(new T.PlaneGeometry(4.6, 66), boardFinish);
-      pcbFace.position.set(pcbX, housingMidY - 6, 0.96);
+      pcbFace.position.set(pcbX, housingMidY - 6, 1.15);
       shoe.add(pcbFace);
       const pcbBack = new T.Mesh(new T.PlaneGeometry(4.6, 66), boardFinish);
       pcbBack.rotation.y = Math.PI;
-      pcbBack.position.set(pcbX, housingMidY - 6, -0.96);
+      pcbBack.position.set(pcbX, housingMidY - 6, -1.15);
       shoe.add(pcbBack);
       box(T, shoe, pcbX, housingBot + 12, 1.3, 3.2, 2.4, 1.4, mats.brushedSilver);
       if (i < 2) {
@@ -393,14 +582,17 @@ window.PrepAllRobotics = (() => {
       // Lower anodized nozzle guide collar bridging housing to centerline (x = 0)
       box(T, shoe, side * 9.5, housingBot + 3.5, 0, 19, 5.4, 6.4, mats.anodizedDark);
       rod(T, shoe, 0, housingBot + 3.5, 0, 3.8, 3.8, 5.8, mats.trimDark, 16);
+      rod(T, shoe, 0, housingBot + 0.6, 0, 3.4, 3.4, 1.2, mats.brushedSilver, 16);
+      window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, shoe, { mergeTransparent: false });
 
-      // C) Compact nozzle sleeve & chrome stepped mandrel (bottom tip at exact local y = 0; moves in Y and Z!)
+      // C) Compact nozzle sleeve, Viton O-ring seal & chrome stepped mandrel (bottom tip at exact local y = 0; moves in Y and Z!)
       const spindle = new T.Group();
       flex.add(spindle);
       spindles.push(spindle);
       rod(T, spindle, 0, 10.5, 0, 3.1, 3.1, 6.2, bladeMat, 16);
       rod(T, spindle, 0, 6.4, 0, 3.3, 3.3, 2.0, mats.brushedSilver, 16);
-      rod(T, spindle, 0, 2.9, 0, 2.35, 1.15, 5.8, mats.chromeRail, 18);
+      rod(T, spindle, 0, 4.7, 0, 2.55, 2.55, 0.9, mats.rubberBlack, 16);
+      rod(T, spindle, 0, 2.5, 0, 2.35, 1.15, 5.0, mats.chromeRail, 18);
 
       const tipLiquid = new T.Mesh(liquidConeGeo, mats.liquidSource);
       tipLiquid.position.set(0, -43.0, 0);
@@ -442,29 +634,58 @@ window.PrepAllRobotics = (() => {
     box(T, bridge, 0, railY + 21, rear, 48, 18, 44, mats.brushedSilver);
     for (const sx of [-1, 1]) box(T, bridge, sx * 25.5, railY + 21, rear, 3, 16, 42, mats.estopRed);
 
-    // Brushed aluminum bridge housing with recessed fastener array & orange timing belt (robot2-gripper.png)
+    // Brushed aluminum bridge housing with recessed fastener array, chrome Y-guide & orange timing belt (robot2-gripper.png)
     box(T, bridge, 0, railY + 34, midZ, 22, 24, bridgeLen, mats.brushedSilver);
+    box(T, bridge, 11.4, railY + 34, midZ, 1.8, 8.5, bridgeLen - 26, mats.chromeRail);
+    box(T, bridge, -11.2, railY + 23.5, midZ, 1.2, 2.8, bridgeLen - 14, mats.anodizedCharcoal);
     const recessPts = [];
-    for (let i = 0; i < 14; i++) {
-      recessPts.push([-11.3, railY + 34, rear + 30 + (i * (bridgeLen - 70)) / 13]);
+    for (let i = 0; i < 16; i++) {
+      recessPts.push([-11.4, railY + 36, rear + 26 + (i * (bridgeLen - 64)) / 15]);
     }
-    instanced(T, bridge, new T.BoxGeometry(1.2, 4.2, 4.2), mats.trimDark, recessPts);
+    const bridgeScrewGeo = new T.CylinderGeometry(1.5, 1.5, 1.2, 8);
+    bridgeScrewGeo.rotateZ(Math.PI / 2);
+    instanced(T, bridge, bridgeScrewGeo, mats.trimDark, recessPts, true);
 
-    // Signature orange timing belt & machined aluminum pulleys
-    box(T, bridge, -9.5, railY + 51, midZ, 4, 8, bridgeLen - 36, mats.timingBeltOrange);
+    // Signature orange timing belt, flanged CNC pulleys & rear NEMA Y-axis drive motor
+    box(T, bridge, -9.5, railY + 51, midZ, 3.8, 8.2, bridgeLen - 36, mats.timingBeltOrange);
     for (const pz of [rear + 14, front - 14]) {
-      const pulley = rod(T, bridge, -9.5, railY + 51, pz, 7.5, 7.5, 9, mats.machinedBlockSilver, 20);
+      const pulley = rod(T, bridge, -9.5, railY + 51, pz, 7.6, 7.6, 9.2, mats.machinedBlockSilver, 20);
       pulley.rotation.z = Math.PI / 2;
+      const flangeL = rod(T, bridge, -14.2, railY + 51, pz, 9.0, 9.0, 1.0, mats.chromeRail, 20);
+      flangeL.rotation.z = Math.PI / 2;
+      const axle = rod(T, bridge, -14.8, railY + 51, pz, 2.2, 2.2, 1.6, mats.trimDark, 10);
+      axle.rotation.z = Math.PI / 2;
     }
+    // Rear NEMA stepper motor block driving the Y timing belt
+    box(T, bridge, 0, railY + 54, rear + 18, 28, 34, 28, mats.anodizedDark);
+    box(T, bridge, 0, railY + 72.5, rear + 18, 24, 3.2, 24, mats.machinedBlockSilver);
 
-    // Upper structural cross-bar
+    // Upper structural cross-bar + iconic twin curved white-silver FFC ribbon loops (matching robot2-gripper.png)
     box(T, bridge, 0, railY + 64, midZ, 22, 12, bridgeLen, mats.brushedSilver);
+    box(T, bridge, 0, railY + 70.4, midZ, 12, 1.4, bridgeLen - 18, mats.anodizedCharcoal);
     for (const ez of [rear + 9, front - 9]) {
       box(T, bridge, 0, railY + 50, ez, 22, 42, 16, mats.brushedSilver);
+      box(T, bridge, -11.3, railY + 46, ez, 1.2, 24, 9, mats.anodizedCharcoal);
+    }
+    // Twin arched flexible ribbon cable loops gliding above the bridge
+    for (const z0 of [midZ - 85, midZ + 125]) {
+      harness(
+        T,
+        bridge,
+        [
+          [0, railY + 71, z0],
+          [0, railY + 95, z0 - 24],
+          [0, railY + 106, z0 - 66],
+          [0, railY + 105, z0 - 115],
+        ],
+        1.5,
+        mats.isolatorWhite,
+      );
     }
 
-    // Y-carriage slide block straddling the bridge
+    // Y-carriage slide block straddling the bridge with machined bevel collars
     box(T, slide, 0, railY + 24, 0, 38, 46, 46, mats.anodizedDark);
+    box(T, slide, 0, railY + 48, 0, 34, 4, 42, mats.brushedSilver);
     for (const sz of [-1, 1]) box(T, slide, 0, railY + 24, sz * 23.5, 34, 38, 2, mats.estopRed);
 
     const grip = new T.Group();
@@ -475,30 +696,57 @@ window.PrepAllRobotics = (() => {
     const mountX = 130;
     const gripWidth = reactionDef.dimensions.yDimension;
 
-    // Dynamic Z-mast scaled in update() to connect wrist to slide cleanly at any Z height
-    const gripMast = box(T, grip, mountX, 0, 0, 18, 1, 18, mats.brushedSilver);
+    // Multi-layered CNC Z-mast column (height=1 group scaled in update() to connect wrist to slide cleanly)
+    const gripMast = new T.Group();
+    gripMast.position.set(mountX, 0, 0);
+    grip.add(gripMast);
+    box(T, gripMast, 0, 0, 0, 18, 1, 18, mats.brushedSilver);
+    box(T, gripMast, -9.2, 0, 0, 1.4, 1, 8, mats.anodizedDark);
+    box(T, gripMast, 9.2, 0, 0, 1.8, 1, 6.5, mats.chromeRail);
+    box(T, gripMast, 0, 0, 9.2, 7.2, 1, 1.2, mats.anodizedCharcoal);
+    box(T, gripMast, 0, 0, -9.2, 7.2, 1, 1.2, mats.anodizedCharcoal);
 
-    // Wrist servo housing & rotary gearbox
-    box(T, grip, mountX, 102, 0, 36, 64, 46, mats.trimDark);
+    // Wrist servo housing, finned rotary gearbox & graduated encoder collar
+    box(T, grip, mountX, 102, 0, 36, 64, 46, mats.anodizedDark);
+    box(T, grip, mountX, 102, 0, 37.2, 6, 47.2, mats.anodizedCharcoal);
+    for (const fy of [84, 92, 112, 120]) {
+      box(T, grip, mountX, fy, 0, 37.6, 1.6, 47.4, mats.trimDark);
+    }
+    for (const sy of [76, 128]) {
+      for (const sz of [-18, 18]) {
+        const bolt = rod(T, grip, mountX + 18.4, sy, sz, 1.5, 1.5, 1.0, mats.chromeRail, 8);
+        bolt.rotation.z = Math.PI / 2;
+      }
+    }
     rod(T, grip, wristX + 6, 134, 0, 13, 13, 30, mats.rubberBlack, 20);
-    rod(T, grip, wristX + 6, 118, 0, 15, 15, 3.5, mats.brushedSilver, 20);
-    rod(T, grip, wristX - 2, 82, 0, 18, 18, 10, mats.anodizedCharcoal, 24);
+    rod(T, grip, wristX + 6, 118, 0, 15.2, 15.2, 3.8, mats.brushedSilver, 20);
+    rod(T, grip, wristX + 6, 149.5, 0, 10.5, 10.5, 2.2, mats.machinedBlockSilver, 18);
+    rod(T, grip, wristX - 2, 82, 0, 18.5, 18.5, 10.5, mats.anodizedCharcoal, 24);
+    rod(T, grip, wristX - 2, 82, 0, 19.2, 19.2, 2.2, mats.chromeRail, 24);
     box(T, grip, wristX - 4, 74, 0, 68, 8, 92, mats.anodizedDark);
+    box(T, grip, wristX - 4, 78.4, 0, 64, 1.4, 88, mats.brushedSilver);
     box(T, grip, wristX - 8, 67, 0, 58, 5, 124, mats.anodizedCharcoal);
 
     // Dual chrome jaw guide rails & socket screws
     for (const x of [wristX - 30, wristX + 16]) {
       box(T, grip, x, 64, 0, 5, 4, 122, mats.chromeRail);
-      for (const z of [-36, 36]) rod(T, grip, x, 78.5, z, 1.5, 1.5, 1.2, mats.chromeRail, 12);
+      for (const z of [-48, -24, 0, 24, 48]) {
+        rod(T, grip, x, 79.4, z, 1.5, 1.5, 1.4, mats.chromeRail, 10);
+      }
     }
 
-    // Curved black cable harness with white nylon strain-relief clamp
+    // Dual curved black braided cable harnesses with metallic strain-relief gland & nylon clamp
     harness(T, grip, [[141, 127, 14], [149, 112, 24], [158, 95, 36], [152, 82, 41], [137, 89, 26]], 2.0, mats.rubberBlack);
+    harness(T, grip, [[141, 123, -10], [148, 108, -19], [154, 92, -26], [145, 81, -24], [134, 87, -15]], 1.45, mats.anodizedCharcoal);
     box(T, grip, 145, 116, 22, 5.5, 3.5, 6, mats.isolatorWhite);
+    rod(T, grip, 141, 127, 14, 3.2, 3.2, 4.5, mats.machinedBlockSilver, 12);
 
-    // Gripper-mounted barcode scanner + optics lens + status LED + green scan fan + red laser aimer
-    box(T, grip, wristX - 28, 52, 0, 18, 16, 28, mats.trimDark);
-    box(T, grip, wristX - 37.5, 52, 0, 1.5, 9, 18, mats.smokedGlass);
+    // Gripper-mounted barcode scanner + metallic hood bezel + optics lens + status LED + green scan fan + red laser aimer
+    box(T, grip, wristX - 28, 52, 0, 19, 16.5, 29, mats.anodizedDark);
+    box(T, grip, wristX - 37.8, 52, 0, 2.2, 13.5, 23.5, mats.brushedSilver);
+    box(T, grip, wristX - 39.0, 52, 0, 1.4, 9.6, 18.6, mats.smokedGlass);
+    const lens = rod(T, grip, wristX - 36.8, 52, 0, 3.4, 3.4, 2.6, mats.trimDark, 14);
+    lens.rotation.z = Math.PI / 2;
     const scannerLedMat = new T.MeshStandardMaterial({
       color: 0xff5a2b,
       emissive: 0xff4518,
@@ -540,13 +788,16 @@ window.PrepAllRobotics = (() => {
 
     const greenCap = new T.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.42, metalness: 0.1 });
 
-    // Opposing CNC aluminum side-grip fingers with chamfered profile & nitrile rubber pads
+    // Opposing CNC aluminum side-grip fingers with normalized bevel UVs & ribbed nitrile rubber pads
     const fingers = [-1, 1].map((side) => {
       const g = new T.Group();
       grip.add(g);
-      // HIWIN linear carriage block
+      // HIWIN linear carriage block with stainless mounting bolts
       box(T, g, wristX - 7, 65, 0, 26, 8, 12, mats.estopRed);
       box(T, g, wristX + 6.5, 65, 0, 2, 7.5, 11, greenCap);
+      for (const sx of [-8, 4]) {
+        rod(T, g, wristX - 7 + sx, 69.3, 0, 1.3, 1.3, 0.9, mats.chromeRail, 10);
+      }
 
       const shape = new T.Shape();
       shape.moveTo(128, 65);
@@ -568,13 +819,16 @@ window.PrepAllRobotics = (() => {
       shape.closePath();
 
       const strip = new T.Mesh(
-        new T.ExtrudeGeometry(shape, {
-          depth: 4.4,
-          bevelEnabled: true,
-          bevelSize: 0.55,
-          bevelThickness: 0.55,
-          bevelSegments: 2,
-        }),
+        normalizeExtrudeUVs(
+          new T.ExtrudeGeometry(shape, {
+            depth: 4.4,
+            bevelEnabled: true,
+            bevelSize: 0.55,
+            bevelThickness: 0.55,
+            bevelSegments: 2,
+          }),
+          90,
+        ),
         mats.machinedBlockSilver,
       );
       strip.position.z = -2.2;
@@ -582,12 +836,24 @@ window.PrepAllRobotics = (() => {
 
       box(T, g, wristX - 7, 65, 0, 57, 7, 9, mats.anodizedDark);
       box(T, g, 0, 3, 0, 36, 5.5, 5.2, mats.brushedSilver);
-      // High-friction black nitrile rubber pad (inner face lands flush at -side * 4)
+      // High-friction ribbed black nitrile rubber pad (inner face lands flush at -side * 4)
       box(T, g, 0, 0, -side * 2, 36, 7, 4, mats.rubberBlack);
-      for (const bx of [-12, 12]) {
-        rod(T, g, bx, 6.2, 0, 1.3, 1.3, 1.2, mats.chromeRail, 10);
+      for (let gx = -14; gx <= 14; gx += 4) {
+        box(T, g, gx, 0, -side * 4.05, 1.4, 6.2, 0.35, mats.anodizedCharcoal);
       }
+      for (const bx of [-12, 0, 12]) {
+        rod(T, g, bx, 6.2, 0, 1.35, 1.35, 1.3, mats.chromeRail, 10);
+      }
+      window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, g, { mergeTransparent: false });
       return g;
+    });
+
+    window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, bridge, { exclude: [slide], mergeTransparent: false });
+    window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, slide, { exclude: [grip], mergeTransparent: false });
+    window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, gripMast, { mergeTransparent: false });
+    window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, grip, {
+      exclude: [gripMast, scannerLed, scanBeam, scanLine, ...fingers],
+      mergeTransparent: false,
     });
 
     return {

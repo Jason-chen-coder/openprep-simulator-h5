@@ -1,35 +1,40 @@
-function createDeckScene(host, select, onScreenFocus) {
+function createDeckScene(host, select, onScreenFocus, onViewChange, onLabwareEvent) {
   const T = THREE,
     model = DeckModel,
     scene = new T.Scene(),
-    renderer = new T.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
+    renderer = new T.WebGLRenderer({ antialias: false, alpha: false, powerPreference: "high-performance" });
   host.append(renderer.domElement);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = T.PCFSoftShadowMap;
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.type = T.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
   renderer.toneMapping = T.AgXToneMapping ?? T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
 
-  // KeyShot-style studio IBL environment, obsidian high-tech backdrop, horizon fog & industrial PBR library
+  // KeyShot-style studio IBL environment, neutral dark-slate cyclorama, horizon fog & industrial PBR library
   scene.environment = PrepAllMaterials.createStudioEnvironment(T, renderer);
-  scene.environmentIntensity = 0.78;
+  scene.environmentIntensity = 0.95;
   scene.background = PrepAllMaterials.createStudioBackdrop(T);
-  scene.fog = new T.Fog(0x070d16, 2600, 6200);
+  // Keep horizon fog far beyond maximum portrait-mode camera distance (~52000mm) so the lab never darkens when zooming out
+  scene.fog = new T.Fog(0x060a10, 72000, 145000);
   const mats = PrepAllMaterials.createMaterialLibrary(T);
 
   // Studio WebGL2 post-processing (Depth SSAO + soft emissive bloom + AgX + FXAA)
   const postFx = PrepAllPostFX.createPostFX(T, renderer);
 
-  // Low-distortion telephoto PerspectiveCamera (FOV 28° — product photography proportion with true depth)
-  const FOV = 28;
+  // Low-distortion telephoto PerspectiveCamera (FOV 24° — architectural isometric verticals matching Concept 3!)
+  const FOV = 24;
   const HALF_TAN_Y = Math.tan(T.MathUtils.degToRad(FOV * 0.5));
-  const camera = new T.PerspectiveCamera(FOV, 1.6, 12, 9500);
+  const MAX_POLAR_DEFAULT = Math.PI * 0.55; // ~99° (allows natural slight upward tilt without flipping under the diorama)
+  const MAX_POLAR_VAULT = Math.PI * 0.62;   // ~111.6° (generous upward tilt for inspecting the tall 3D Labware Vault & upper shelves)
+  const camera = new T.PerspectiveCamera(FOV, 1.6, 18, 150000);
   const controls = new T.OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
-  controls.maxPolarAngle = Math.PI * 0.475;
+  controls.maxPolarAngle = MAX_POLAR_DEFAULT;
   controls.minDistance = 160;
-  controls.maxDistance = 4200;
+  controls.maxDistance = 68000;
 
   function fitDist(boxW, boxH, margin = 1.08) {
     const aspect = Math.max(0.5, camera.aspect || 1.6);
@@ -38,30 +43,36 @@ function createDeckScene(host, select, onScreenFocus) {
     return Math.max(dv, dh);
   }
 
-  // Studio 3-point lighting rig (warm-neutral key + crisp ice-cyan rim + deep slate floor bounce)
-  const keyLight = new T.DirectionalLight(0xfffaf3, 1.75);
-  keyLight.position.set(-240, 1080, 620);
-  keyLight.target.position.set(360, 110, 150);
+  // Octane-style crisp studio lighting rig entering through open front (+Z) & left (-X) cutaway sides!
+  const keyLight = new T.DirectionalLight(0xf9fcff, 2.15);
+  keyLight.position.set(-2400, 5200, 2900);
+  keyLight.target.position.set(1040, 120, 220);
   scene.add(keyLight.target);
   keyLight.castShadow = true;
   Object.assign(keyLight.shadow.camera, {
-    left: -660,
-    right: 660,
-    top: 640,
-    bottom: -640,
-    near: 120,
-    far: 2400,
+    left: -6200,
+    right: 6200,
+    top: 5600,
+    bottom: -5600,
+    near: 400,
+    far: 17500,
   });
   keyLight.shadow.mapSize.set(2048, 2048);
-  keyLight.shadow.bias = -0.0004;
-  keyLight.shadow.normalBias = 0.55;
+  keyLight.shadow.bias = -0.00042;
+  keyLight.shadow.normalBias = 0.85;
 
-  const rimLight = new T.DirectionalLight(0x7ee8ff, 0.96);
-  rimLight.position.set(780, 720, -680);
-  rimLight.target.position.set(360, 140, 140);
+  // Focused overhead cleanroom spotlight under the suspended LED halo ring
+  const heroSpot = new T.SpotLight(0xf6fdff, 3.05, 11800, Math.PI * 0.34, 0.86, 0.55);
+  heroSpot.position.set(1040, 3200, 260);
+  heroSpot.target.position.set(1040, 40, 180);
+  scene.add(heroSpot, heroSpot.target);
+
+  const rimLight = new T.DirectionalLight(0x88e6ff, 1.15);
+  rimLight.position.set(-1200, 2400, -1800);
+  rimLight.target.position.set(960, 160, 180);
   scene.add(rimLight.target);
 
-  const hemiFill = new T.HemisphereLight(0xdceeff, 0x1b293b, 0.44);
+  const hemiFill = new T.HemisphereLight(0xeaf5ff, 0x1d2938, 0.58);
   scene.add(keyLight, rimLight, hemiFill);
 
   const root = new T.Group();
@@ -75,6 +86,9 @@ function createDeckScene(host, select, onScreenFocus) {
   }
 
   const equipment = createEquipmentAppearance(T, scene, renderer, root, mats);
+  const labRoom = PrepAllLabRoom.createLabRoom(T, renderer, mats);
+  const labVault = labRoom.labVault || null;
+  equipment.body.add(labRoom.group);
 
   // Schematic frame bounds in world millimetres
   const left = -85,
@@ -84,16 +98,61 @@ function createDeckScene(host, select, onScreenFocus) {
   const railY = 338 + model.gantryLift;
   const bounds = { left, right, rear, front, railY };
 
-  // Fixed deck floor margin strips outside the four removable drawer lanes
+  // Fixed CNC deck sub-baseplate, margin deck plates, stainless fasteners & rear pneumatic/power bulkhead
   const laneCenters = Object.keys(DEVICE.slots)
     .filter((key) => key.endsWith("-1"))
     .map((key) => model.center(key)[0]);
+  const deckSpanW = right - left + 38;
+  const deckMidX = (left + right) / 2;
+  const staticDeckGroup = new T.Group();
+  staticDeckGroup.name = "StaticDeckFrame";
+  root.add(staticDeckGroup);
+  // Dark recessed structural sub-deck visible inside lane shadow-gaps and when drawers slide out
+  boxMat(staticDeckGroup, deckMidX, -13.5, 183, deckSpanW, 8, 694, mats.cabinetSeamDark);
+  // Subtle recessed linear drawer track grooves in the sub-deck
+  for (const cx of laneCenters) {
+    boxMat(staticDeckGroup, cx, -9.2, 183, 122, 1.2, 686, mats.anodizedDark);
+  }
   const margins = [
     [left - 19, Math.min(...laneCenters) - 71],
     [Math.max(...laneCenters) + 71, right + 19],
   ];
+  const marginBoltPts = [];
   for (const [start, end] of margins) {
-    boxMat(root, (start + end) / 2, -3, 183, end - start, 6, 686, mats.deckPlate);
+    const mw = end - start;
+    const mx = (start + end) / 2;
+    boxMat(staticDeckGroup, mx, -3.2, 183, mw, 6.4, 686, mats.deckPlate);
+    // Machined brushed-aluminum edge trim along inner lane seam & outer deck wall
+    boxMat(staticDeckGroup, start + 2.2, -0.2, 183, 3.6, 1.4, 684, mats.brushedSilver);
+    boxMat(staticDeckGroup, end - 2.2, -0.2, 183, 3.6, 1.4, 684, mats.brushedSilver);
+    for (let bz = -130; bz <= 490; bz += 78) {
+      marginBoltPts.push([mx, 0.35, bz]);
+    }
+  }
+  if (marginBoltPts.length) {
+    const boltGeo = new T.CylinderGeometry(2.0, 2.0, 1.0, 10);
+    const boltMesh = new T.InstancedMesh(boltGeo, mats.chromeRail, marginBoltPts.length);
+    boltMesh.userData.noShadow = true;
+    boltMesh.castShadow = false;
+    const bm = new T.Matrix4();
+    marginBoltPts.forEach((p, idx) => {
+      bm.makeTranslation(p[0], p[1], p[2]);
+      boltMesh.setMatrixAt(idx, bm);
+    });
+    staticDeckGroup.add(boltMesh);
+  }
+  // Rear anodized utility bulkhead manifold (power/CAN/pneumatic bus along back deck datum)
+  boxMat(staticDeckGroup, deckMidX, 5.5, rear + 10, deckSpanW - 14, 11, 14, mats.anodizedDark);
+  boxMat(staticDeckGroup, deckMidX, 11.4, rear + 10, deckSpanW - 20, 1.6, 10, mats.brushedSilver);
+  for (const cx of laneCenters) {
+    boxMat(staticDeckGroup, cx, 5.5, rear + 17.4, 52, 7.2, 2.4, mats.anodizedCharcoal);
+    const port = new T.Mesh(new T.CylinderGeometry(2.0, 2.0, 2.4, 12), mats.copperAccent);
+    port.rotation.x = Math.PI / 2;
+    port.position.set(cx - 16, 5.5, rear + 18.8);
+    port.userData.noShadow = true;
+    port.castShadow = false;
+    staticDeckGroup.add(port);
+    boxMat(staticDeckGroup, cx + 10, 5.5, rear + 18.7, 16, 3.6, 1.6, mats.trimDark);
   }
 
   // Industrial anodized gantry frame with chrome guideways & articulated drag chain
@@ -137,10 +196,12 @@ function createDeckScene(host, select, onScreenFocus) {
     parent.add(sprite);
   }
 
-  // 4 Slide-out anodized deck lane drawers with brushed aluminum pull tabs
+  // 4 Slide-out CNC anodized deck lane drawers with laser-etched SBS pockets, pins & stainless pull bars
   const drawers = new Map();
   const handles = [];
   const laneOf = (slot) => drawers.get(slot.split("-")[0]);
+  const slotPinGeo = new T.CylinderGeometry(1.4, 1.8, 3.0, 10);
+  const railScrewGeo = new T.CylinderGeometry(1.5, 1.5, 0.9, 8);
   for (const key of Object.keys(DEVICE.slots)) {
     const id = key.split("-")[0];
     if (drawers.has(id)) continue;
@@ -150,68 +211,124 @@ function createDeckScene(host, select, onScreenFocus) {
     const drawer = { group, target: 0, from: 0, since: 0 };
     drawers.set(id, drawer);
 
-    const surface = new T.Mesh(new T.PlaneGeometry(142, 686), mats.deckPlate);
+    // Collect exact slot footprints on this lane so engraved deck pockets match 1:1
+    const laneSlotSpecs = Object.entries(DEVICE.slots)
+      .filter(([sk]) => sk.split("-")[0] === id)
+      .map(([sk, sa]) => {
+        const sc = model.center(sk);
+        return { key: sk, dx: sc[0] - x, z: sc[2], w: sa.Length, d: sa.Width };
+      });
+
+    // Solid anodized drawer plate body + laser-etched CNC top deck surface (generous depth clearance to prevent Z-fighting)
+    boxMat(group, x, -2.8, 183, 139.6, 4.8, 685, mats.anodizedCharcoal);
+    const laneTex = PrepAllMaterials.createDeckLaneTexture(T, id, laneSlotSpecs);
+    const laneDeckMat = new T.MeshPhysicalMaterial({
+      color: 0xffffff,
+      map: laneTex,
+      metalness: 0.68,
+      roughness: 0.38,
+      clearcoat: 0.10,
+      clearcoatRoughness: 0.36,
+      roughnessMap: mats.textures.brushedRoughness,
+      bumpMap: mats.textures.brushedBump,
+      bumpScale: 0.16,
+      envMapIntensity: 1.12,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    const surface = new T.Mesh(new T.PlaneGeometry(140.4, 685), laneDeckMat);
     surface.rotation.x = -Math.PI / 2;
-    surface.position.set(x, 0, 183);
+    surface.position.set(x, 0.04, 183);
+    surface.receiveShadow = true;
     group.add(surface);
 
-    // Subtle dark recessed lane gap lines & machined edge guide rails
+    // Subtle dark recessed lane gap rails & chamfered stainless guide bars + socket bolts
+    const screwPts = [];
     for (const offset of [-64, 64]) {
-      boxMat(root, x + offset, -8, 172, 10, 6, 708, mats.anodizedDark);
-      boxMat(group, x + offset, -2.5, 183, 10, 5, 686, mats.brushedSilver);
+      boxMat(staticDeckGroup, x + offset, -8, 172, 10, 6, 708, mats.anodizedDark);
+      boxMat(group, x + offset, -2.2, 183, 9.4, 5.2, 685, mats.brushedSilver);
+      boxMat(group, x + offset * 1.07, 0.45, 183, 2.2, 1.0, 682, mats.anodizedDark);
+      for (let sz = -132; sz <= 496; sz += 78) {
+        screwPts.push([x + offset, 0.55, sz]);
+      }
+    }
+    const laneScrews = new T.InstancedMesh(railScrewGeo, mats.chromeRail, screwPts.length);
+    laneScrews.userData.noShadow = true;
+    laneScrews.castShadow = false;
+    const sm = new T.Matrix4();
+    screwPts.forEach((p, idx) => {
+      sm.makeTranslation(p[0], p[1], p[2]);
+      laneScrews.setMatrixAt(idx, sm);
+    });
+    group.add(laneScrews);
+
+    // Precision stainless corner alignment dowel pins framing each SBS station
+    const pinPts = [];
+    for (const s of laneSlotSpecs) {
+      const px = x + s.dx;
+      const hx = s.w / 2 + 2.4;
+      const hz = s.d / 2 + 2.4;
+      pinPts.push([px - hx, 1.5, s.z - hz], [px + hx, 1.5, s.z - hz], [px - hx, 1.5, s.z + hz], [px + hx, 1.5, s.z + hz]);
+    }
+    if (pinPts.length) {
+      const pins = new T.InstancedMesh(slotPinGeo, mats.machinedBlockSilver, pinPts.length);
+      pins.userData.noShadow = true;
+      pins.castShadow = false;
+      pinPts.forEach((p, idx) => {
+        sm.makeTranslation(p[0], p[1], p[2]);
+        pins.setMatrixAt(idx, sm);
+      });
+      group.add(pins);
     }
 
-    const tag = document.createElement("canvas");
-    tag.width = 192;
-    tag.height = 56;
-    const ink = tag.getContext("2d");
-    ink.fillStyle = "#e6eef3";
-    ink.beginPath();
-    ink.roundRect(2, 2, 188, 52, 8);
-    ink.fill();
-    ink.strokeStyle = "#8a9aa8";
-    ink.lineWidth = 2;
-    ink.stroke();
-    ink.fillStyle = "#1a2b36";
-    ink.font = "700 30px ui-monospace, SFMono-Regular, Menlo, monospace";
-    ink.textAlign = "center";
-    ink.textBaseline = "middle";
-    ink.fillText(`LANE ${id}`, 96, 29);
-    const badgeTex = new T.CanvasTexture(tag);
-    badgeTex.colorSpace = T.SRGBColorSpace;
-    badgeTex.anisotropy = 4;
-    const badge = new T.Mesh(
-      new T.PlaneGeometry(64, 19),
-      new T.MeshStandardMaterial({ map: badgeTex, roughness: 0.45, metalness: 0.08 }),
-    );
-    badge.rotation.x = -Math.PI / 2;
-    badge.position.set(x, 0.15, 503);
-    group.add(badge);
+    // Precision machined front stainless & dark-anodized drawer bezel + ergonomic CNC pull handle
+    boxMat(group, x, -2.2, 526.2, 139.6, 5.4, 3.2, mats.brushedSilver);
+    boxMat(group, x, 0.7, 524.5, 86, 1.4, 4.0, mats.anodizedDark);
 
-    const outline = new T.Shape();
-    outline.moveTo(-11, 0);
-    outline.lineTo(-11, 8);
-    outline.absarc(0, 8, 11, Math.PI, 0, true);
-    outline.lineTo(11, 0);
-    outline.closePath();
+    const handleGroup = new T.Group();
+    handleGroup.position.set(x, -1.0, 528.5);
+    group.add(handleGroup);
+    // Twin machined stainless standoffs + brushed titanium bar + recessed dark grip insert
+    for (const sx of [-24, 24]) {
+      boxMat(handleGroup, sx, 0, 4.2, 5.5, 4.8, 9.0, mats.anodizedDark);
+      const bolt = new T.Mesh(new T.CylinderGeometry(1.4, 1.4, 1.2, 10), mats.chromeRail);
+      bolt.position.set(sx, 2.6, 5.2);
+      bolt.userData.noShadow = true;
+      bolt.castShadow = false;
+      handleGroup.add(bolt);
+    }
+    const pullBar = boxMat(handleGroup, 0, 0, 9.6, 58, 4.6, 4.8, mats.handleFinish);
+    const gripInsert = boxMat(handleGroup, 0, 0.3, 11.4, 42, 2.2, 1.8, mats.anodizedDark);
+    // Invisible generous hit proxy covering the entire CNC handle (Layer 2: raycast-only, 0 draw calls)
     const tab = new T.Mesh(
-      new T.ExtrudeGeometry(outline, {
-        depth: 2.6,
-        bevelEnabled: true,
-        bevelSize: 0.6,
-        bevelThickness: 0.6,
-        bevelSegments: 2,
-      }),
-      mats.anodizedCharcoal,
+      new T.BoxGeometry(66, 12, 18),
+      new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false }),
     );
-    tab.rotation.x = Math.PI / 2;
-    tab.position.set(x, 0.2, 526);
+    tab.position.set(0, 1, 7.5);
     tab.userData.lane = id;
-    group.add(tab);
+    tab.userData.noShadow = true;
+    tab.castShadow = false;
+    tab.layers.set(2);
+    pullBar.userData.lane = id;
+    gripInsert.userData.lane = id;
+    handleGroup.add(tab);
     handles.push(tab);
-  }
 
-  const drawersOut = () => [...drawers.values()].some((d) => d.target || d.group.position.z);
+    // Merge static drawer chassis & bezel meshes into ~4 draw calls per lane
+    window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, group, {
+      exclude: [surface, tab],
+      mergeTransparent: false,
+    });
+  }
+  window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, staticDeckGroup, { mergeTransparent: false });
+
+  const drawersOut = () => {
+    for (const d of drawers.values()) {
+      if (d.target || d.group.position.z) return true;
+    }
+    return false;
+  };
   function toggleLane(id) {
     if (!equipment.lowerOpen) return;
     const d = drawers.get(id);
@@ -293,6 +410,7 @@ function createDeckScene(host, select, onScreenFocus) {
   );
   const tipRack = tipBuild.group;
   const rackTips = tipBuild.rackTips;
+  const tipSystem = tipBuild.tipSystem;
   laneOf(model.stations.tips).group.add(tipRack);
   picks.push(tipRack);
 
@@ -394,10 +512,46 @@ function createDeckScene(host, select, onScreenFocus) {
     lastElapsed = -1,
     lastUiSig = "";
   let bankDetail = false;
-  let inMachineView = true;
+  let inMachineView = false;
+  let inLabView = true;
+  let inVaultView = false;
+  let vaultIsolated = false;
+  let focusedLabwareLoadName = null;
   let screenFocused = false;
   let savedCamera = null;
   let camAnim = null;
+
+  function setVaultIsolation(isolated) {
+    const next = Boolean(isolated);
+    if (vaultIsolated === next) return;
+    vaultIsolated = next;
+    // Hide foreground island workbench, researcher, laptop & OpenPrep housing/deck while inspecting the back-wall 3D vault
+    labRoom.setForegroundHidden?.(next);
+    for (const child of root.children) {
+      if (child !== equipment.body) child.visible = !next;
+    }
+    for (const child of equipment.body.children) {
+      if (child !== labRoom.group && !child.isLight) child.visible = !next;
+    }
+    renderer.shadowMap.needsUpdate = true;
+    dirty = true;
+  }
+
+  function getActiveMaxPolar() {
+    return inVaultView || focusedLabwareLoadName ? MAX_POLAR_VAULT : MAX_POLAR_DEFAULT;
+  }
+
+  function setCameraPrecision(closeUp) {
+    const nextNear = closeUp ? 2 : 18;
+    const nextMinDist = closeUp ? 55 : 160;
+    const nextMaxPolar = closeUp || inVaultView ? MAX_POLAR_VAULT : MAX_POLAR_DEFAULT;
+    if (camera.near !== nextNear) {
+      camera.near = nextNear;
+      camera.updateProjectionMatrix();
+    }
+    controls.minDistance = nextMinDist;
+    controls.maxPolarAngle = nextMaxPolar;
+  }
 
   controls.addEventListener("change", () => {
     dirty = true;
@@ -405,7 +559,7 @@ function createDeckScene(host, select, onScreenFocus) {
   controls.addEventListener("start", () => {
     if (camAnim && (camAnim.mode === "view" || camAnim.mode === "follow")) {
       camAnim = null;
-      controls.maxPolarAngle = Math.PI * 0.475;
+      controls.maxPolarAngle = getActiveMaxPolar();
       if (follow && lastState) {
         const key = follow === "auto" ? lastState.tool : follow;
         focusLast = getFollowPose(lastState, key, bankDetail).point.clone();
@@ -414,10 +568,18 @@ function createDeckScene(host, select, onScreenFocus) {
     }
   });
 
+  function getLabPose() {
+    const target = labRoom.roomCenter.clone();
+    const dist = fitDist(10200, 7450, 1.04);
+    // Symmetric front-left 45° architectural isometric angle matching Concept 3!
+    const dir = new T.Vector3(-0.662, 0.368, 0.652).normalize();
+    return { target, pos: target.clone().addScaledVector(dir, dist) };
+  }
+
   function getMachinePose() {
-    const target = new T.Vector3(445, 398, 165);
-    const dist = fitDist(1520, 1180, 1.12);
-    const dir = new T.Vector3(0.22, 0.11, 0.969).normalize();
+    const target = new T.Vector3(465, 365, 165);
+    const dist = fitDist(1620, 1200, 1.12);
+    const dir = new T.Vector3(-0.18, 0.14, 0.97).normalize();
     return { target, pos: target.clone().addScaledVector(dir, dist) };
   }
 
@@ -451,7 +613,7 @@ function createDeckScene(host, select, onScreenFocus) {
     screenFocused = false;
     savedCamera = null;
     if (restoreControls) {
-      controls.maxPolarAngle = Math.PI * 0.475;
+      controls.maxPolarAngle = getActiveMaxPolar();
       controls.enabled = true;
     }
     renderer.domElement.style.cursor = "";
@@ -472,10 +634,10 @@ function createDeckScene(host, select, onScreenFocus) {
       controls.target.copy(toTarget);
       camera.position.copy(toPos);
       if (mode === "enter") {
-        controls.maxPolarAngle = Math.PI * 0.56;
+        controls.maxPolarAngle = MAX_POLAR_VAULT;
         controls.enabled = false;
       } else {
-        controls.maxPolarAngle = Math.PI * 0.475;
+        controls.maxPolarAngle = getActiveMaxPolar();
         controls.enabled = true;
       }
       camera.lookAt(controls.target);
@@ -490,6 +652,7 @@ function createDeckScene(host, select, onScreenFocus) {
         if (savedCamera) {
           equipment.body.visible = savedCamera.bodyVisible;
           inMachineView = savedCamera.inMachineView;
+          inLabView = Boolean(savedCamera.inLabView);
         }
         savedCamera = null;
         onScreenFocus?.("idle");
@@ -498,7 +661,7 @@ function createDeckScene(host, select, onScreenFocus) {
       }
       return;
     }
-    controls.maxPolarAngle = Math.max(Math.PI * 0.56, controls.maxPolarAngle);
+    controls.maxPolarAngle = Math.max(MAX_POLAR_VAULT, controls.maxPolarAngle);
     controls.enabled = !lockControls;
     camAnim = {
       mode,
@@ -523,25 +686,29 @@ function createDeckScene(host, select, onScreenFocus) {
     };
   }
 
+  const _hsCamDir = new T.Vector3();
+  const _hsWorldPos = new T.Vector3();
+  const _projVec = new T.Vector3();
+
   function getDoorHotspots() {
     const hidden = {
       upper: { visible: false },
       lower: { visible: false },
       screen: { visible: false },
+      vault: { visible: false },
     };
     if (!equipment.body.visible || screenFocused || camAnim) return hidden;
     const w = host.clientWidth;
     const h = host.clientHeight;
     if (!w || !h) return hidden;
-    scene.updateMatrixWorld(true);
-    const camDir = camera.position.clone().sub(controls.target).normalize();
-    if (camDir.z <= 0.05) return hidden;
+    camera.updateMatrixWorld();
+    _hsCamDir.copy(camera.position).sub(controls.target).normalize();
+    if (_hsCamDir.z <= 0.05) return hidden;
     const projectAnchor = (anchor, open) => {
-      const worldPos = new T.Vector3();
-      anchor.getWorldPosition(worldPos);
-      const ndc = worldPos.project(camera);
-      const x = ((ndc.x + 1) / 2) * w;
-      const y = ((1 - ndc.y) / 2) * h;
+      anchor.getWorldPosition(_hsWorldPos);
+      _hsWorldPos.project(camera);
+      const x = ((_hsWorldPos.x + 1) / 2) * w;
+      const y = ((1 - _hsWorldPos.y) / 2) * h;
       const visible = x > 14 && x < w - 14 && y > 14 && y < h - 14;
       return { visible, x, y, open };
     };
@@ -554,16 +721,17 @@ function createDeckScene(host, select, onScreenFocus) {
       }
     }
     return {
-      upper: projectAnchor(equipment.doorAnchors.upper, equipment.upperOpen),
-      lower: projectAnchor(equipment.doorAnchors.lower, equipment.lowerTargetOpen),
-      screen: projectAnchor(equipment.doorAnchors.screen, false),
+      upper: inVaultView ? { visible: false } : projectAnchor(equipment.doorAnchors.upper, equipment.upperOpen),
+      lower: inVaultView ? { visible: false } : projectAnchor(equipment.doorAnchors.lower, equipment.lowerTargetOpen),
+      screen: inVaultView ? { visible: false } : projectAnchor(equipment.doorAnchors.screen, false),
+      vault: labVault && !inVaultView ? projectAnchor(labVault.hotspotAnchor, false) : { visible: false },
       lanes,
     };
   }
 
   function getScreenTransform() {
     const doors = getDoorHotspots();
-    if (!equipment.body.visible) return { visible: false, doors };
+    if (!equipment.body.visible || vaultIsolated) return { visible: false, doors };
     const [cx, cy, cz] = equipment.screenPose.center;
     const hw = equipment.screenPose.width / 2;
     const hh = equipment.screenPose.height / 2;
@@ -571,8 +739,8 @@ function createDeckScene(host, select, onScreenFocus) {
     const h = host.clientHeight;
     if (!w || !h) return { visible: false, doors };
     const proj = (x, y, z) => {
-      const v = new T.Vector3(x, y, z).project(camera);
-      return [((v.x + 1) / 2) * w, ((1 - v.y) / 2) * h];
+      _projVec.set(x, y, z).project(camera);
+      return [((_projVec.x + 1) / 2) * w, ((1 - _projVec.y) / 2) * h];
     };
     const [x0, y0] = proj(cx - hw, cy + hh, cz);
     const [x1, y1] = proj(cx + hw, cy + hh, cz);
@@ -599,16 +767,19 @@ function createDeckScene(host, select, onScreenFocus) {
     if (screenFocused || camAnim?.mode === "enter") return;
     const prevBodyVisible = equipment.body.visible;
     const prevInMachineView = inMachineView;
+    const prevInLabView = inLabView;
     follow = null;
     focusLast = null;
     followToolKey = null;
     inMachineView = false;
+    inLabView = false;
     equipment.body.visible = true;
     savedCamera = {
       pos: camera.position.clone(),
       target: controls.target.clone(),
       bodyVisible: prevBodyVisible,
       inMachineView: prevInMachineView,
+      inLabView: prevInLabView,
     };
     const { pos, target } = getScreenFocusPose();
     renderer.domElement.style.cursor = "";
@@ -624,12 +795,13 @@ function createDeckScene(host, select, onScreenFocus) {
 
   function exitScreen(immediate = false) {
     if (!screenFocused && camAnim?.mode !== "enter") return;
-    const fallback = getMachinePose();
+    const fallback = getLabPose();
     const restore = savedCamera || {
       target: fallback.target,
       pos: fallback.pos,
       bodyVisible: true,
-      inMachineView: true,
+      inMachineView: false,
+      inLabView: true,
     };
     savedCamera = restore;
     screenFocused = false;
@@ -659,17 +831,18 @@ function createDeckScene(host, select, onScreenFocus) {
         screenFocused = true;
         onScreenFocus?.("focused", getScreenTransform());
       } else if (finishedMode === "exit") {
-        controls.maxPolarAngle = Math.PI * 0.475;
+        controls.maxPolarAngle = getActiveMaxPolar();
         controls.enabled = true;
         if (savedCamera) {
           equipment.body.visible = savedCamera.bodyVisible;
           inMachineView = savedCamera.inMachineView;
+          inLabView = Boolean(savedCamera.inLabView);
         }
         controls.update();
         savedCamera = null;
         onScreenFocus?.("idle");
       } else {
-        controls.maxPolarAngle = Math.PI * 0.475;
+        controls.maxPolarAngle = getActiveMaxPolar();
         controls.enabled = true;
         controls.update();
       }
@@ -680,6 +853,15 @@ function createDeckScene(host, select, onScreenFocus) {
   function focus(which, detail = false) {
     cancelScreenFocus(false, { restoreControls: false });
     inMachineView = false;
+    inLabView = false;
+    inVaultView = false;
+    focusedLabwareLoadName = null;
+    setVaultIsolation(false);
+    setCameraPrecision(false);
+    if (labVault?.hoveredLoadName) {
+      labVault.setHovered(null);
+      onLabwareEvent?.({ type: "hoverItem", loadName: null });
+    }
     bankDetail = detail;
     dirty = true;
     equipment.body.visible = false;
@@ -716,12 +898,87 @@ function createDeckScene(host, select, onScreenFocus) {
     });
   }
 
+  function viewLab(immediate = false) {
+    focus(null);
+    inLabView = true;
+    equipment.body.visible = true;
+    const { pos, target } = getLabPose();
+    animateCameraTo({ toPos: pos, toTarget: target, duration: 720, mode: "view", immediate });
+  }
+
   function viewMachine(immediate = false) {
     focus(null);
     inMachineView = true;
     equipment.body.visible = true;
     const { pos, target } = getMachinePose();
     animateCameraTo({ toPos: pos, toTarget: target, duration: 680, mode: "view", immediate });
+  }
+
+  function viewLaptop(immediate = false) {
+    focus(null);
+    equipment.body.visible = true;
+    const { target, normal, width, height } = labRoom.getLaptopPose();
+    const dist = fitDist(width, height, 1.48);
+    const pos = target.clone().addScaledVector(normal, dist);
+    pos.y += 28;
+    animateCameraTo({ toPos: pos, toTarget: target, duration: 680, mode: "view", immediate });
+  }
+
+  function getVaultPanelFraction() {
+    const w = host.clientWidth || window.innerWidth || 1280;
+    return w <= 860 ? 0 : Math.min(0.46, 444 / w);
+  }
+
+  function viewVault(immediate = false, opts = {}) {
+    if (!labVault) return;
+    focus(null);
+    inVaultView = true;
+    focusedLabwareLoadName = null;
+    equipment.body.visible = true;
+    setVaultIsolation(true);
+    if (!opts.keepSelection) labVault.setSelected(null);
+    setCameraPrecision(false);
+    const panelFrac = opts.panelFraction ?? getVaultPanelFraction();
+    const { target, normal, width, height } = labVault.getVaultPose(panelFrac);
+    const dist = fitDist(width, height, 1.15);
+    const pos = target.clone().addScaledVector(normal, dist);
+    animateCameraTo({ toPos: pos, toTarget: target, duration: 720, mode: "view", immediate });
+    dirty = true;
+  }
+
+  function focusLabwareItem(loadName, immediate = false, opts = {}) {
+    if (!labVault || !loadName) return;
+    focus(null);
+    inVaultView = true;
+    focusedLabwareLoadName = loadName;
+    equipment.body.visible = true;
+    setVaultIsolation(true);
+    labVault.setSelected(loadName);
+    setCameraPrecision(true);
+    const panelFrac = opts.panelFraction ?? getVaultPanelFraction();
+    const pose = labVault.getItemPose(loadName, panelFrac);
+    if (!pose) return;
+    const dist = Math.max(95, fitDist(pose.width, pose.height, 1.24));
+    const pos = pose.target.clone().addScaledVector(pose.normal, dist);
+    animateCameraTo({ toPos: pos, toTarget: pose.target, duration: 640, mode: "view", immediate });
+    dirty = true;
+  }
+
+  function clearLabwareSelection() {
+    focusedLabwareLoadName = null;
+    if (labVault) {
+      labVault.setSelected(null);
+      labVault.setHovered(null);
+    }
+    setVaultIsolation(false);
+    setCameraPrecision(false);
+    dirty = true;
+  }
+
+  function setLabwareFilter(matchedLoadNamesOrNull) {
+    if (!labVault) return;
+    labVault.setFilterMatches(matchedLoadNamesOrNull);
+    dirty = true;
   }
 
   function viewModules(immediate = false) {
@@ -783,11 +1040,18 @@ function createDeckScene(host, select, onScreenFocus) {
     });
   }
 
+  let _cachedMachineDist = 0;
+  let cachedHostRect = null;
+  function refreshHostRect() {
+    cachedHostRect = host.getBoundingClientRect();
+  }
   function resize() {
     dirty = true;
+    _cachedMachineDist = 0;
     const w = host.clientWidth,
       h = host.clientHeight;
     if (!w || !h) return;
+    refreshHostRect();
     renderer.setSize(w, h, false);
     postFx.resize(w, h);
     camera.aspect = w / h;
@@ -801,8 +1065,8 @@ function createDeckScene(host, select, onScreenFocus) {
       onScreenFocus?.("transform", getScreenTransform());
       return;
     }
-    if (inMachineView) {
-      const { pos, target } = getMachinePose();
+    if (inLabView || inMachineView) {
+      const { pos, target } = inLabView ? getLabPose() : getMachinePose();
       if (camAnim?.mode === "view") {
         camAnim.toPos.copy(pos);
         camAnim.toTarget.copy(target);
@@ -811,36 +1075,112 @@ function createDeckScene(host, select, onScreenFocus) {
         controls.target.copy(target);
         camera.lookAt(target);
       }
+    } else if (inVaultView && labVault && !camAnim) {
+      const panelFrac = getVaultPanelFraction();
+      const pose = focusedLabwareLoadName
+        ? labVault.getItemPose(focusedLabwareLoadName, panelFrac)
+        : labVault.getVaultPose(panelFrac);
+      if (pose) {
+        const dist = focusedLabwareLoadName
+          ? Math.max(95, fitDist(pose.width, pose.height, 1.24))
+          : fitDist(pose.width, pose.height, 1.12);
+        camera.position.copy(pose.target).addScaledVector(pose.normal, dist);
+        controls.target.copy(pose.target);
+        camera.lookAt(pose.target);
+      }
     }
     controls.update();
     onScreenFocus?.("transform", getScreenTransform());
   }
   new ResizeObserver(resize).observe(host);
   resize();
-  viewMachine(true);
+  viewLab(true);
 
   let start;
+  const _ray = new T.Raycaster();
+  const _ray2 = new T.Raycaster();
+  _ray2.layers.set(2);
+  const _ndc = new T.Vector2();
+  const _machineHitArr = equipment.machineHitbox ? [equipment.machineHitbox] : null;
+  const _vaultHitArr = labVault ? [labVault.cabinetHitbox] : null;
+
   function makeRay(e) {
-    const r = host.getBoundingClientRect();
-    const ray = new T.Raycaster();
-    ray.setFromCamera(
-      new T.Vector2(
-        ((e.clientX - r.left) / r.width) * 2 - 1,
-        1 - ((e.clientY - r.top) / r.height) * 2,
-      ),
-      camera,
+    const r = cachedHostRect && cachedHostRect.width > 0 ? cachedHostRect : (cachedHostRect = host.getBoundingClientRect());
+    _ndc.set(
+      ((e.clientX - r.left) / r.width) * 2 - 1,
+      1 - ((e.clientY - r.top) / r.height) * 2,
     );
-    return ray;
+    _ray.setFromCamera(_ndc, camera);
+    _ray2.setFromCamera(_ndc, camera);
+    return _ray;
   }
+  function isZoomedOutForMachineFocus() {
+    if (!equipment.body.visible || screenFocused || camAnim) return false;
+    if (!_cachedMachineDist) {
+      const machinePose = getMachinePose();
+      _cachedMachineDist = machinePose.pos.distanceTo(machinePose.target);
+    }
+    const curDist = camera.position.distanceTo(controls.target);
+    return inLabView || curDist > _cachedMachineDist * 1.22;
+  }
+  function clearVaultHover() {
+    if (labVault?.hoveredLoadName) {
+      labVault.setHovered(null);
+      dirty = true;
+      onLabwareEvent?.({ type: "hoverItem", loadName: null });
+    }
+  }
+  function canPickVaultItems() {
+    if (!labVault || !equipment.body.visible || screenFocused || camAnim) return false;
+    return inVaultView || camera.position.distanceTo(controls.target) < 4200;
+  }
+  renderer.domElement.onpointerleave = () => {
+    clearVaultHover();
+  };
   renderer.domElement.onpointermove = (e) => {
     if (!equipment.body.visible || screenFocused || camAnim) {
+      clearVaultHover();
       if (renderer.domElement.style.cursor) renderer.domElement.style.cursor = "";
       return;
     }
     const ray = makeRay(e);
-    const hitScreen = ray.intersectObjects(equipment.screenTargets, false)[0];
-    const hitHandle = equipment.lowerOpen && ray.intersectObjects(handles, false)[0];
-    renderer.domElement.style.cursor = hitScreen || hitHandle ? "pointer" : "";
+    const hitScreen = !inVaultView && ray.intersectObjects(equipment.screenTargets, false)[0];
+    const hitHandle = !inVaultView && equipment.lowerOpen && _ray2.intersectObjects(handles, false)[0];
+
+    // Check individual 3D labware items on the vault when in vault mode or zoomed close (Layer 2 fast hitboxes)
+    const hitVaultItem = canPickVaultItems()
+      ? _ray2.intersectObjects(labVault.itemHitboxes, false)[0]
+      : null;
+
+    if (hitVaultItem && !hitScreen && !hitHandle) {
+      const ln = hitVaultItem.object.userData.labwareLoadName;
+      if (labVault.setHovered(ln)) dirty = true;
+      const rect = cachedHostRect || host.getBoundingClientRect();
+      onLabwareEvent?.({
+        type: "hoverItem",
+        loadName: ln,
+        meta: labVault.getSlotMeta(ln),
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top,
+      });
+      if (renderer.domElement.style.cursor !== "pointer") renderer.domElement.style.cursor = "pointer";
+      return;
+    }
+
+    clearVaultHover();
+
+    const hitMachine =
+      !inVaultView &&
+      isZoomedOutForMachineFocus() &&
+      (_machineHitArr
+        ? _ray2.intersectObjects(_machineHitArr, false)[0]
+        : ray.intersectObjects(equipment.machineTargets, true)[0]);
+    const hitVaultCabinet =
+      _vaultHitArr &&
+      !inVaultView &&
+      _ray2.intersectObjects(_vaultHitArr, false)[0];
+    const nextCursor = hitScreen || hitHandle || hitMachine || hitVaultCabinet ? "pointer" : "";
+    if (renderer.domElement.style.cursor !== nextCursor) renderer.domElement.style.cursor = nextCursor;
   };
   renderer.domElement.onpointerdown = (e) => (start = [e.clientX, e.clientY]);
   renderer.domElement.onpointerup = (e) => {
@@ -852,38 +1192,85 @@ function createDeckScene(host, select, onScreenFocus) {
       return;
     }
     const ray = makeRay(e);
-    if (equipment.body.visible) {
+    if (equipment.body.visible && !inVaultView) {
       const screenHit = ray.intersectObjects(equipment.screenTargets, false)[0];
       if (screenHit) {
         focusScreen();
         return;
       }
     }
-    if (equipment.body.visible && equipment.lowerOpen) {
-      const hit = ray.intersectObjects(handles)[0];
-      if (
-        hit &&
-        ray.intersectObjects(root.children, true).find((h) => h.object.isMesh && h.object.visible)
-          ?.object === hit.object
-      )
-        toggleLane(hit.object.userData.lane);
+    if (equipment.body.visible && equipment.lowerOpen && !inVaultView) {
+      const hit = _ray2.intersectObjects(handles, false)[0];
+      if (hit) {
+        const firstVis = ray.intersectObjects(root.children, true).find((h) => h.object.isMesh && h.object.visible);
+        if (!firstVis || firstVis.distance >= hit.distance - 22) {
+          toggleLane(hit.object.userData.lane);
+          return;
+        }
+      }
+    }
+    // Picking one of the 67 consumables directly in the 3D vault!
+    if (canPickVaultItems()) {
+      const itemHit = _ray2.intersectObjects(labVault.itemHitboxes, false)[0];
+      if (itemHit) {
+        const ln = itemHit.object.userData.labwareLoadName;
+        focusLabwareItem(ln);
+        onViewChange?.("vaultView");
+        onLabwareEvent?.({
+          type: "selectItem",
+          loadName: ln,
+          meta: labVault.getSlotMeta(ln),
+        });
+        return;
+      }
+    }
+    // Comparing machine vs labware vault click priority from lab overview
+    if (equipment.body.visible && !inVaultView) {
+      const machineHit = isZoomedOutForMachineFocus()
+        ? (_machineHitArr
+            ? _ray2.intersectObjects(_machineHitArr, false)[0]
+            : ray.intersectObjects(equipment.machineTargets, true)[0])
+        : null;
+      const vaultHit = _vaultHitArr
+        ? _ray2.intersectObjects(_vaultHitArr, false)[0]
+        : null;
+      if (machineHit && (!vaultHit || machineHit.distance <= vaultHit.distance)) {
+        viewMachine();
+        onViewChange?.("machineView");
+        return;
+      }
+      if (vaultHit) {
+        viewVault();
+        onViewChange?.("vaultView");
+        onLabwareEvent?.({ type: "openVault" });
+        return;
+      }
     }
     let hit = ray.intersectObjects(picks, true)[0]?.object;
     while (hit && !hit.userData.slot) hit = hit.parent;
     if (hit && !equipment.body.visible) select(hit.userData.slot);
   };
 
-  // Enable cast/receive shadows on solid meshes (preserve opt-outs on glass, stickers, tips & floor)
+  // Enable cast/receive shadows on solid meshes (preserve opt-outs on glass, stickers, micro-fasteners, hitboxes & floor)
   root.traverse((obj) => {
     if (obj.isMesh) {
-      if (obj.castShadow !== false && !obj.material?.transparent) obj.castShadow = true;
-      if (obj.receiveShadow !== false && !obj.material?.transparent) obj.receiveShadow = true;
+      const isHitboxLayer = obj.layers && (obj.layers.mask & 1) === 0;
+      if (isHitboxLayer || obj.userData?.noShadow || obj.castShadow === false || obj.material?.transparent) {
+        obj.castShadow = false;
+      } else {
+        obj.castShadow = true;
+      }
+      if (!isHitboxLayer && obj.receiveShadow !== false && !obj.material?.transparent) {
+        obj.receiveShadow = true;
+      }
     }
   });
 
-  // Offscreen orthographic slot-stack preview renderer (unchanged API)
+  // Offscreen orthographic slot-stack preview renderer (skipped when stack drawer is hidden!)
   const preview = document.getElementById("stackModel");
   const previewContext = preview.getContext("2d");
+  const stackPaneEl = preview?.closest?.('[data-drawer="stack"]') || null;
+  const drawerEl = document.getElementById("sideDrawer");
   const previewCamera = new T.OrthographicCamera(-1, 1, 1, -1, 1, 2000);
   previewCamera.layers.set(1);
   scene.traverse((obj) => {
@@ -912,7 +1299,47 @@ function createDeckScene(host, select, onScreenFocus) {
     dirty = true;
   }
 
+  let tipsNeedSync = true;
+  function syncTipsFromState(s) {
+    if (!tipSystem || !s) return;
+    const { tipLength, tipOverlap } = DEVICE.defs.tips.parameters;
+    const tipLaneZ = laneOf(model.stations.tips).group.position.z;
+    const trashLaneZ = laneOf(model.stations.trash).group.position.z;
+    const [fx, , fy] = s.arms.flex;
+    const homes = tipSystem.homes;
+    for (let i = 0; i < homes.length; i++) {
+      const h = homes[i];
+      tipSystem.setTransform(i, h[0], h[1], h[2] + tipLaneZ, 0, 1);
+    }
+    for (let i = 0; i < s.channels.length; i++) {
+      const c = s.channels[i];
+      if (c.tip) {
+        const rec = rackTips.get(c.tipWell);
+        if (rec) tipSystem.setTransform(rec.index, fx, s.nozzleZ[i] + tipOverlap, fy + s.lanes[i], 0, 1);
+      }
+    }
+    for (let i = 0; i < s.discardedTips.length; i++) {
+      const dropped = s.discardedTips[i];
+      const rec = rackTips.get(s.channels[dropped.index].tipWell);
+      if (!rec) continue;
+      const angle = dropped.progress * Math.PI * 0.43;
+      const rimAtRelease = dropped.height + tipOverlap;
+      const finalRim = 12 + Math.cos(angle) * tipLength;
+      tipSystem.setTransform(
+        rec.index,
+        dropped.x + dropped.progress * 5,
+        rimAtRelease + (finalRim - rimAtRelease) * dropped.progress ** 2,
+        dropped.z + trashLaneZ,
+        angle,
+        1,
+      );
+    }
+    tipSystem.commit();
+    tipsNeedSync = false;
+  }
+
   function drawSlotPreview(s, expanded = false) {
+    if (!expanded && stackPaneEl && (stackPaneEl.hidden || (drawerEl && drawerEl.hidden))) return;
     const key = inspectedSlot;
     const isTips = key === model.stations.tips;
     const occupied = s.plate === key || model.parseStackLoc(s.plate)?.bay === key;
@@ -941,8 +1368,6 @@ function createDeckScene(host, select, onScreenFocus) {
       }
       if (isTips) {
         objects.push(tipRack);
-        for (const [well, { tip }] of rackTips)
-          if (!s.removed.includes(well)) objects.push(tip);
       }
       if (occupied) objects.push(plateGroup);
     }
@@ -969,7 +1394,27 @@ function createDeckScene(host, select, onScreenFocus) {
     });
     const viewport = renderer.getViewport(new T.Vector4());
     const meshes = [];
+    const showInstancedTips = Boolean(isTips && !isStackBay && tipSystem);
     try {
+      if (showInstancedTips) {
+        const removedSet = new Set(s.removed);
+        const tipLaneZ = laneOf(model.stations.tips).group.position.z;
+        const tipLift = expanded ? lift : 0;
+        for (let i = 0; i < tipSystem.keys.length; i++) {
+          const well = tipSystem.keys[i];
+          const h = tipSystem.homes[i];
+          if (removedSet.has(well)) {
+            tipSystem.setTransform(i, h[0], h[1], h[2] + tipLaneZ, 0, 0);
+          } else {
+            tipSystem.setTransform(i, h[0], h[1] + tipLift, h[2] + tipLaneZ, 0, 1);
+          }
+        }
+        tipSystem.commit();
+        for (const m of tipSystem.meshes) {
+          meshes.push(m);
+          m.layers.enable(1);
+        }
+      }
       scene.updateMatrixWorld(true);
       const boundsBox = new T.Box3();
       for (const group of objects)
@@ -1019,12 +1464,29 @@ function createDeckScene(host, select, onScreenFocus) {
       bayItems.forEach(({ group, restZ }) => {
         group.position.z = restZ;
       });
+      if (showInstancedTips) syncTipsFromState(s);
     }
   }
 
   const dummy = new T.Object3D();
   let prev = "";
+  let shadowSkipCounter = 0;
   let paused = false;
+  let assetsSettled = false;
+  let resolveReady = null;
+  const whenReady = new Promise((resolve) => {
+    resolveReady = resolve;
+  });
+  Promise.race([
+    labRoom.researcherReady || Promise.resolve(),
+    new Promise((resolve) => setTimeout(resolve, 4500)),
+  ]).then(() => {
+    assetsSettled = true;
+    renderer.shadowMap.needsUpdate = true;
+    dirty = true;
+    window.__openPrepBoot?.setStage?.("assets", 94, "CALIBRATING SHADERS · 渲染首帧平面反射与液态玻璃光学…");
+  });
+
   function setPaused(flag) {
     paused = Boolean(flag);
     if (!paused) dirty = true;
@@ -1035,6 +1497,8 @@ function createDeckScene(host, select, onScreenFocus) {
     const now = performance.now();
     const doorMoved = equipment.advanceDoor(now);
     const drawerMoved = advanceDrawers(now);
+    const vaultBuilt = labVault ? labVault.tickBuild(5) : false;
+    const vaultMoved = labVault ? labVault.tickAnimations() : false;
     if (follow) {
       const key = follow === "auto" ? s.tool : follow;
       const pose = getFollowPose(s, key, bankDetail);
@@ -1059,22 +1523,32 @@ function createDeckScene(host, select, onScreenFocus) {
       ? `${uiState.playing}|${uiState.theme}|${uiState.hoodOn}|${uiState.uvOn}|${uiState.lightOn}|${uiState.muted}|${uiState.activeTab}`
       : "";
     const uiChanged = uiSig !== lastUiSig;
+    const stateMoved = s !== lastState || s.elapsed !== lastElapsed;
     if (
       !dirty &&
       !damped &&
       !drawerMoved &&
       !doorMoved &&
+      !vaultBuilt &&
+      !vaultMoved &&
       !camMoved &&
       !uiChanged &&
-      s === lastState &&
-      s.elapsed === lastElapsed
+      !stateMoved
     )
       return;
     lastState = s;
     lastElapsed = s.elapsed;
     lastUiSig = uiSig;
+    const geometryMoved = doorMoved || drawerMoved || stateMoved;
+    if (geometryMoved) {
+      shadowSkipCounter = (shadowSkipCounter + 1) % 2;
+      if (shadowSkipCounter === 0 || !damped) renderer.shadowMap.needsUpdate = true;
+    }
 
-    if (equipment.body.visible) equipment.update(s, uiState || undefined);
+    if (equipment.body.visible) {
+      equipment.update(s, uiState || undefined);
+      labRoom.update(s, uiState || undefined);
+    }
 
     const [fx, , fy] = s.arms.flex;
     flexAxis.bridge.position.x = fx;
@@ -1119,30 +1593,8 @@ function createDeckScene(host, select, onScreenFocus) {
       }
     }
 
-    const { tipLength, tipOverlap } = DEVICE.defs.tips.parameters;
-    for (const { tip, home } of rackTips.values()) {
-      tip.position.fromArray(home);
-      tip.position.z += laneOf(model.stations.tips).group.position.z;
-      tip.rotation.z = 0;
-    }
-    for (const [i, c] of s.channels.entries()) {
-      if (c.tip) {
-        rackTips
-          .get(c.tipWell)
-          .tip.position.set(fx, s.nozzleZ[i] + tipOverlap, fy + s.lanes[i]);
-      }
-    }
-    for (const dropped of s.discardedTips) {
-      const mesh = rackTips.get(s.channels[dropped.index].tipWell).tip;
-      const angle = dropped.progress * Math.PI * 0.43;
-      const rimAtRelease = dropped.height + tipOverlap;
-      const finalRim = 12 + Math.cos(angle) * tipLength;
-      mesh.position.set(
-        dropped.x + dropped.progress * 5,
-        rimAtRelease + (finalRim - rimAtRelease) * dropped.progress ** 2,
-        dropped.z + laneOf(model.stations.trash).group.position.z,
-      );
-      mesh.rotation.z = angle;
+    if (geometryMoved || tipsNeedSync) {
+      syncTipsFromState(s);
     }
     for (const [i, g] of spindles.entries()) {
       // Solid matte-black rectangular Z-slide shaft extending cleanly from stationary hanging CNC housing (y = +18) down to lowered nozzle collar (g.position.y + 12)
@@ -1162,8 +1614,8 @@ function createDeckScene(host, select, onScreenFocus) {
     }
 
     const focusedTool = follow === "auto" ? s.tool : follow;
-    gripAxis.bridge.visible = focusedTool !== "flex";
-    flexAxis.bridge.visible = focusedTool !== "grip";
+    gripAxis.bridge.visible = !vaultIsolated && focusedTool !== "flex";
+    flexAxis.bridge.visible = !vaultIsolated && focusedTool !== "grip";
 
     if (follow && !camAnim) {
       const key = follow === "auto" ? s.tool : follow;
@@ -1211,14 +1663,15 @@ function createDeckScene(host, select, onScreenFocus) {
     }
 
     // Update sculpted concave-meniscus well liquids
-    const sig = JSON.stringify([
-      s.removed,
-      s.channels.map((c) => [c.sourceWell, c.destWell, c.src, c.dst]),
-    ]);
+    const sig = `${s.removed.length}|${s.channels.map((c) => `${c.sourceWell}:${c.destWell}:${c.src.toFixed(1)},${c.dst.toFixed(1)}`).join(";")}`;
     if (sig !== prev) {
       prev = sig;
       const def = DEVICE.defs.reaction;
+      const colEmpty = new T.Color(0xc4cfd6);
+      const colSource = new T.Color(0x00a8d6);
+      const colDest = new T.Color(0x0ca67e);
       for (const [k, { mesh, keys }] of Object.entries(wellGfx)) {
+        const activeCol = k === "source" ? colSource : colDest;
         keys.forEach((well, i) => {
           const amount = s.channels.find(
             (c) => (k === "source" ? c.sourceWell : c.destWell) === well,
@@ -1234,7 +1687,7 @@ function createDeckScene(host, select, onScreenFocus) {
             dummy.scale.set(0, 0, 0);
             dummy.updateMatrix();
             mesh.setMatrixAt(i, dummy.matrix);
-            mesh.setColorAt(i, new T.Color(0xc4cfd6));
+            mesh.setColorAt(i, colEmpty);
             return;
           }
           const fraction = Math.cbrt(Math.min(1, volume / w.totalLiquidVolume));
@@ -1248,7 +1701,7 @@ function createDeckScene(host, select, onScreenFocus) {
           dummy.scale.set(radius, colH, radius);
           dummy.updateMatrix();
           mesh.setMatrixAt(i, dummy.matrix);
-          mesh.setColorAt(i, new T.Color(k === "source" ? 0x00a8d6 : 0x0ca67e));
+          mesh.setColorAt(i, activeCol);
         });
         mesh.instanceColor.needsUpdate = true;
         mesh.instanceMatrix.needsUpdate = true;
@@ -1257,9 +1710,22 @@ function createDeckScene(host, select, onScreenFocus) {
 
     drawSlotPreview(s);
     if (expandedOpen) drawSlotPreview(s, true);
+    if (equipment.body.visible) {
+      labRoom.renderReflection(renderer, scene, camera, root, equipment.body, {
+        forceDirty: doorMoved || vaultBuilt || vaultMoved,
+        vaultIsolated,
+      });
+    }
     postFx.render(scene, camera);
+    const isAnimating = Boolean(camAnim || damped || doorMoved || drawerMoved || vaultMoved || uiState?.playing);
+    window.PrepAllLiquidGlass?.notifySceneRendered({ animating: isAnimating });
     onScreenFocus?.("transform", getScreenTransform());
     dirty = false;
+    if (assetsSettled && resolveReady) {
+      const done = resolveReady;
+      resolveReady = null;
+      done();
+    }
   }
 
   function toggleDoor(which) {
@@ -1270,19 +1736,32 @@ function createDeckScene(host, select, onScreenFocus) {
   // Expose GLB override helper on window for quick drop-in CAD/Blender replacement
   window.openPrepScene = {
     loadGlbSlot: (slotId, urlOrBuffer) =>
-      PrepAllModelSlots.loadIntoSlot(T, slotId, urlOrBuffer, () => { dirty = true; }),
+      PrepAllModelSlots.loadIntoSlot(T, slotId, urlOrBuffer, () => {
+        renderer.shadowMap.needsUpdate = true;
+        dirty = true;
+      }),
     restoreGlbSlot: (slotId) =>
-      PrepAllModelSlots.restoreFallback(slotId, () => { dirty = true; }),
+      PrepAllModelSlots.restoreFallback(slotId, () => {
+        renderer.shadowMap.needsUpdate = true;
+        dirty = true;
+      }),
     listGlbSlots: () => PrepAllModelSlots.listSlots(),
     setPostFx: (flag) => {
       postFx.setEnabled(flag);
+      dirty = true;
+    },
+    markDirty: () => {
       dirty = true;
     },
   };
 
   return {
     update,
+    whenReady,
     setPaused,
+    markDirty: () => {
+      dirty = true;
+    },
     setSeparation,
     setExpanded,
     inspectSlot,
@@ -1299,6 +1778,15 @@ function createDeckScene(host, select, onScreenFocus) {
     get doorOpen() { return equipment.doorOpen; },
     view,
     focus,
+    viewLab,
+    viewLaptop,
+    viewVault,
+    focusLabwareItem,
+    clearLabwareSelection,
+    setLabwareFilter,
+    get inVaultView() { return inVaultView; },
+    get focusedLabwareLoadName() { return focusedLabwareLoadName; },
+    labVault,
     viewCarriers,
     viewMachine,
     viewModules,

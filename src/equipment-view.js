@@ -20,17 +20,23 @@ function createEquipmentAppearance(T, scene, renderer, root, mats) {
   function panel(parent, x, y, z, w, h, depth, r, mat, hole, bevel = true) {
     const shape = contour(new T.Shape(), 0, 0, w, h, r);
     if (hole) shape.holes.push(contour(new T.Path(), ...hole));
-    const m = new T.Mesh(
-      new T.ExtrudeGeometry(shape, {
-        depth,
-        bevelEnabled: bevel,
-        bevelSize: bevel ? 1.5 : 0,
-        bevelThickness: bevel ? 1.4 : 0,
-        bevelSegments: bevel ? 4 : 1,
-        curveSegments: 16,
-      }),
-      mat,
-    );
+    const geo = new T.ExtrudeGeometry(shape, {
+      depth,
+      bevelEnabled: bevel,
+      bevelSize: bevel ? 2.2 : 0,
+      bevelThickness: bevel ? 2.0 : 0,
+      bevelSegments: bevel ? 4 : 1,
+      curveSegments: 16,
+    });
+    // Normalize ExtrudeGeometry millimeter UVs so bead-blast & brushed metal PBR maps render true micro-grain!
+    const uv = geo.attributes.uv;
+    if (uv) {
+      for (let i = 0; i < uv.count; i++) {
+        uv.setXY(i, uv.getX(i) / 480, uv.getY(i) / 480);
+      }
+      uv.needsUpdate = true;
+    }
+    const m = new T.Mesh(geo, mat);
     parent.add(m);
     m.position.set(x, y, z);
     return m;
@@ -50,7 +56,7 @@ function createEquipmentAppearance(T, scene, renderer, root, mats) {
     return m;
   }
 
-  // Outer pearl-white monocoque shell (true industrial contours matching prepall.png)
+  // Outer powder-coated satin pearl-titanium monocoque shell (sharp industrial chamfers + real panel seams)
   panel(
     body,
     openPrepCabinet.left,
@@ -59,15 +65,105 @@ function createEquipmentAppearance(T, scene, renderer, root, mats) {
     openPrepCabinet.width,
     887,
     openPrepCabinet.depth,
-    58,
+    38,
     mats.cabinetBody,
     [55, 7, 884, 820, 12],
   );
-  // Rear structural closure panel + cleanroom interior liner with HEPA louver ribs
-  panel(body, -118, -10, -216, 984, 879, 10, 54, mats.cabinetBody);
+  // Heavy machined dark-anodized structural chassis base skirt underneath the monocoque housing
+  const cxCab = openPrepCabinet.left + openPrepCabinet.width / 2;
+  const czCab = openPrepCabinet.rear + openPrepCabinet.depth / 2;
+  box(body, cxCab, -15, czCab, openPrepCabinet.width - 36, 12, openPrepCabinet.depth - 32, mats.anodizedDark);
+  box(body, cxCab, -11.5, openPrepCabinet.rear + openPrepCabinet.depth - 4, openPrepCabinet.width - 68, 4, 8, mats.cabinetSeamDark);
+
+  // Architectural sheet-metal panel break seams (cleanly proud of outer 2.2mm ExtrudeGeometry bevels — zero Z-fighting!)
+  const seamMat = mats.cabinetSeamDark || mats.trimDark;
+  const accentMat = mats.cabinetAccentMetal || mats.brushedSilver;
+  // Upper canopy hairline perimeter seam wrapping top-left, top-right & rear
+  box(body, openPrepCabinet.left - 2.4, 742, czCab, 2.4, 3.2, openPrepCabinet.depth - 16, seamMat).castShadow = false;
+  box(body, openPrepCabinet.left + openPrepCabinet.width + 2.4, 742, czCab, 2.4, 3.2, openPrepCabinet.depth - 16, seamMat).castShadow = false;
+  // Lower plinth horizontal panel seam along both flanks (aligns cleanly with lower service flap height Y=151)
+  box(body, openPrepCabinet.left - 2.4, 151, czCab, 2.4, 3.2, openPrepCabinet.depth - 18, seamMat).castShadow = false;
+  box(body, openPrepCabinet.left + openPrepCabinet.width + 2.4, 151, czCab, 2.4, 3.2, openPrepCabinet.depth - 18, seamMat).castShadow = false;
+  // Vertical mid-flank sheet-metal joint seams
+  for (const sx of [openPrepCabinet.left - 2.4, openPrepCabinet.left + openPrepCabinet.width + 2.4]) {
+    box(body, sx, 446, openPrepCabinet.rear + 172, 2.4, 588, 3.0, seamMat).castShadow = false;
+    box(body, sx, 446, openPrepCabinet.rear + 592, 2.4, 588, 3.0, seamMat).castShadow = false;
+  }
+
+  // TOP CLEANROOM HEPA LAMINAR-FLOW CANOPY MODULE (real industrial roof hardware — breaks up flat top!)
+  const hepaY = 877;
+  const hepaW = 684;
+  const hepaD = 430;
+  const hepaZ = czCab - 26;
+  // Dark recessed roof mounting channel + chamfered brushed-titanium HEPA housing bezel
+  box(body, cxCab, hepaY - 1, hepaZ, hepaW + 14, 5, hepaD + 14, seamMat);
+  box(body, cxCab, hepaY + 8, hepaZ, hepaW, 18, hepaD, accentMat);
+  box(body, cxCab, hepaY + 17.5, hepaZ, hepaW - 22, 5, hepaD - 22, mats.anodizedDark);
+  // Deep recessed plenum cavity + 14 precision machined aluminum HEPA intake louver slats
+  box(body, cxCab, hepaY + 19.6, hepaZ, hepaW - 56, 3, hepaD - 56, seamMat);
+  const hepaLouverGeo = new T.BoxGeometry(hepaW - 68, 5, 11);
+  const hepaLouvers = new T.InstancedMesh(hepaLouverGeo, mats.brushedSilver, 14);
+  const hepaDummy = new T.Object3D();
+  for (let i = 0; i < 14; i++) {
+    const lz = hepaZ - (hepaD - 92) / 2 + (i * (hepaD - 92)) / 13;
+    hepaDummy.position.set(cxCab, hepaY + 21.8, lz);
+    hepaDummy.rotation.set(0.24, 0, 0);
+    hepaDummy.updateMatrix();
+    hepaLouvers.setMatrixAt(i, hepaDummy.matrix);
+  }
+  hepaLouvers.userData.noShadow = true;
+  hepaLouvers.castShadow = false;
+  hepaLouvers.receiveShadow = true;
+  body.add(hepaLouvers);
+  // 4 stainless corner hex bolts securing the top HEPA filter cover
+  for (const bx of [cxCab - hepaW / 2 + 16, cxCab + hepaW / 2 - 16]) {
+    for (const bz of [hepaZ - hepaD / 2 + 16, hepaZ + hepaD / 2 - 16]) {
+      const bolt = cyl(body, bx, hepaY + 18.8, bz, 4.5, 4.5, 3, mats.chromeRail, 6);
+      bolt.userData.noShadow = true;
+      bolt.castShadow = false;
+    }
+  }
+  // Subtle roof recessed front ventilation slot & laminar status bar
+  box(body, cxCab, hepaY + 1.8, openPrepCabinet.rear + openPrepCabinet.depth - 72, 420, 3, 14, seamMat);
+  box(body, cxCab, hepaY + 3.2, openPrepCabinet.rear + openPrepCabinet.depth - 72, 160, 2, 4, mats.statusLedStrip).castShadow = false;
+
+  // LEFT & RIGHT INDUSTRIAL SIDE SERVICE PANELS, COOLING LOUVERS, CAM LOCKS & GRIP POCKETS
+  for (const side of [-1, 1]) {
+    const isLeft = side < 0;
+    const wallX = isLeft ? openPrepCabinet.left : openPrepCabinet.left + openPrepCabinet.width;
+    const out = side;
+    // Recessed brushed-titanium maintenance access hatch (cleanly proud of outer 2.2mm bevel)
+    box(body, wallX + out * 1.5, 456, czCab + 4, 3.6, 344, 384, seamMat).castShadow = false;
+    box(body, wallX + out * 3.1, 456, czCab + 4, 3.2, 334, 374, accentMat);
+    // Two stainless quarter-turn cam-lock latches along top edge of service hatch
+    for (const lz of [czCab - 108, czCab + 116]) {
+      const lock = cyl(body, wallX + out * 5.2, 594, lz, 7.5, 7.5, 3.5, mats.chromeRail, 16);
+      lock.rotation.z = Math.PI / 2;
+      box(body, wallX + out * 7.2, 594, lz, 1.5, 9, 2.2, seamMat).castShadow = false;
+    }
+    // Recessed dark lower-rear electronics exhaust louver bank (9 machined aluminum fins)
+    const ventZ = openPrepCabinet.rear + 148;
+    const ventY = 238;
+    box(body, wallX + out * 1.5, ventY, ventZ, 4.6, 118, 224, seamMat).castShadow = false;
+    for (let i = 0; i < 9; i++) {
+      const vy = ventY - 44 + i * 11;
+      box(body, wallX + out * 3.5, vy, ventZ, 4, 4.2, 212, mats.anodizedCharcoal).castShadow = false;
+    }
+    // Recessed ergonomic anodized lifting hand-pocket near lower front-center
+    box(body, wallX + out * 1.5, 78, czCab + 20, 4.6, 34, 152, seamMat).castShadow = false;
+    box(body, wallX + out * 3.0, 96, czCab + 20, 3.5, 4, 158, mats.brushedSilver).castShadow = false;
+  }
+
+  // Rear structural closure panel + deep anodized cleanroom interior liner with HEPA louver ribs
+  panel(body, -118, -10, -216, 984, 879, 10, 36, mats.cabinetBody);
   box(body, 374, 404, -202, 880, 816, 4, mats.cabinetInterior);
+  // Inner left/right dark-slate side walls for rich interior chamber depth behind smoked glass
+  box(body, -64, 404, 168, 6, 810, 740, mats.cabinetInterior);
+  box(body, 812, 404, 168, 6, 810, 740, mats.cabinetInterior);
   const louverGeo = new T.BoxGeometry(10, 128, 3);
   const louverInst = new T.InstancedMesh(louverGeo, mats.anodizedDark, 14);
+  louverInst.userData.noShadow = true;
+  louverInst.castShadow = false;
   for (let i = 0; i < 14; i++) {
     louverInst.setMatrixAt(i, new T.Matrix4().makeTranslation(166 + i * 32, 678, -199));
   }
@@ -93,22 +189,23 @@ function createEquipmentAppearance(T, scene, renderer, root, mats) {
   uvLight.position.set(374, 770, 90);
   body.add(uvLight);
 
-  // Lower service flap hinged along bottom front edge (two-tone silver-white apron)
+  // Lower service flap hinged along bottom front edge (machined brushed titanium-silver apron)
   const lowerHinge = new T.Group();
   lowerHinge.position.set(-120, -3, 544);
   body.add(lowerHinge);
-  panel(lowerHinge, 0, 0, 0, 988, 154, 12, 34, mats.cabinetApron);
-  // Subtle dark horizontal reveal strip & hinge barrels along lower edge
-  box(lowerHinge, 494, 152, 7, 946, 2.5, 12, mats.trimDark);
+  panel(lowerHinge, 0, 0, 0, 988, 154, 12, 26, mats.cabinetApron);
+  // Crisp dark horizontal shadow reveal gap & brushed chrome trim cleanly proud of 14.0mm beveled front face
+  box(lowerHinge, 494, 155.8, 6.4, 956, 3.0, 12.6, seamMat);
+  box(lowerHinge, 494, 148, 14.8, 860, 1.6, 1.6, mats.chromeRail).castShadow = false;
   for (const hx of [80, 494, 908]) {
-    const barrel = cyl(lowerHinge, hx, 2, 2, 4.5, 4.5, 36, mats.anodizedCharcoal, 16);
+    const barrel = cyl(lowerHinge, hx, 2, 2, 4.8, 4.8, 38, mats.anodizedCharcoal, 16);
     barrel.rotation.z = Math.PI / 2;
   }
   const lowerDotAnchor = new T.Object3D();
-  lowerDotAnchor.position.set(64, 34, 16);
+  lowerDotAnchor.position.set(58, 40, 16);
   lowerHinge.add(lowerDotAnchor);
 
-  // Upper vertical sliding sash door (true 1:1 un-squished proportions matching prepall.png)
+  // Upper vertical sliding sash door (crisp precision chamfers + automotive ceramic-frit safety glass)
   const door = new T.Group();
   body.add(door);
   const sash = new T.Group();
@@ -116,27 +213,38 @@ function createEquipmentAppearance(T, scene, renderer, root, mats) {
 
   // Door spans Y = 156..871 (height 715), X = -102..850 (width 952)
   // Window opening sits cleanly at Y = 220..568 (height 348), X = -18..768 (width 786)
-  panel(sash, -102, 156, 543, 952, 715, 6, 40, mats.cabinetDoor, [84, 64, 786, 348, 16]);
-  // Dark recessed window bezel trim
-  panel(sash, -24, 214, 546, 798, 360, 5, 18, mats.trimDark, [6, 6, 786, 348, 14]);
-  // Real smoked PMMA acrylic glass panel + subtle diagonal studio glare sheen
-  const windowPanel = panel(sash, -18, 220, 547, 786, 348, 2.5, 14, mats.smokedGlass, null, false);
+  panel(sash, -102, 156, 543, 952, 715, 7, 28, mats.cabinetDoor, [84, 64, 786, 348, 14]);
+  // Dark recessed window bezel + stepped inner ceramic-frit surround (non-coplanar z offsets)
+  panel(sash, -26, 212, 546.5, 802, 364, 6, 16, mats.trimDark, [8, 8, 786, 348, 12], false);
+  panel(sash, -20, 218, 549.0, 790, 352, 2.6, 13, mats.anodizedCharcoal, [4, 4, 782, 344, 11], false);
+  // Real smoked laminated PMMA safety glass panel
+  const windowPanel = panel(sash, -18, 220, 548, 786, 348, 2.5, 12, mats.smokedGlass, null, false);
   windowPanel.castShadow = false;
   windowPanel.receiveShadow = false;
   windowPanel.renderOrder = 4;
 
-  // Signature brushed-aluminum capsule door handle with dark recessed grip channel (matches prepall.png)
-  panel(sash, 150, 232, 550, 448, 30, 14, 15, mats.handleFinish, [7, 7, 434, 16, 8]);
-  panel(sash, 157, 239, 554, 434, 16, 4, 8, mats.trimDark, null, false);
-  box(sash, 374, 247, 560, 408, 4.5, 3, mats.chromeRail);
+  // Precision CNC brushed-stainless 3-piece capsule door handle with machined end-caps & dark grip pocket
+  panel(sash, 148, 231, 550.5, 452, 32, 15, 16, mats.handleFinish, [8, 8, 436, 16, 8]);
+  panel(sash, 156, 239, 555, 436, 16, 5, 8, seamMat, null, false);
+  box(sash, 374, 247, 562, 412, 5.5, 4.5, mats.chromeRail);
+  for (const hx of [166, 582]) {
+    const capBolt = cyl(sash, hx, 247, 563, 4.2, 4.2, 3, mats.anodizedCharcoal, 12);
+    capBolt.rotation.x = Math.PI / 2;
+  }
 
   const upperDotAnchor = new T.Object3D();
   upperDotAnchor.position.set(-56, 326, 556);
   door.add(upperDotAnchor);
 
-  // Signature wrap-around glowing cyan-teal side LED status strips (HDR emissive for subtle bloom)
-  for (const x of [-121, 869]) {
-    const strip = box(body, x, 466, 536, 13, 668, 22, mats.statusLedStrip);
+  // Recessed machined dark-anodized vertical LED status channels housing refined frosted optical diffusers (replaces flat neon sticks!)
+  for (const side of [-1, 1]) {
+    const x = side < 0 ? -119 : 867;
+    // Outer dark anodized aluminum channel housing + top/bottom brushed titanium end-caps
+    box(body, x, 466, 535, 16, 676, 24, mats.anodizedDark);
+    box(body, x, 806, 535, 17, 10, 26, mats.brushedSilver);
+    box(body, x, 126, 535, 17, 10, 26, mats.brushedSilver);
+    // Slim recessed frosted optical acrylic light guide sitting inside the dark metallic bevel
+    const strip = box(body, x + side * 2.5, 466, 540, 7.5, 654, 12, mats.statusLedStrip);
     strip.castShadow = false;
   }
 
@@ -185,22 +293,70 @@ function createEquipmentAppearance(T, scene, renderer, root, mats) {
     }
   }
 
-  // Left-side Emergency Stop (E-Stop) mushroom button with yellow protective collar (visible in prepall.png)
+  // Left-side Industrial Emergency Stop (E-Stop) mushroom switch with chamfered protective yellow shroud
   const estopY = 92;
   const estopZ = 505;
-  const collar = cyl(body, -124, estopY, estopZ, 18, 19, 10, mats.estopYellow, 24);
+  const estopBase = cyl(body, -124, estopY, estopZ, 22, 23, 6, mats.anodizedDark, 24);
+  estopBase.rotation.z = Math.PI / 2;
+  const collar = cyl(body, -129, estopY, estopZ, 19, 20, 10, mats.estopYellow, 24);
   collar.rotation.z = Math.PI / 2;
-  const stem = cyl(body, -132, estopY, estopZ, 9, 9, 10, mats.anodizedDark, 18);
+  const stem = cyl(body, -136, estopY, estopZ, 9.5, 9.5, 10, mats.anodizedDark, 18);
   stem.rotation.z = Math.PI / 2;
-  const cap = cyl(body, -140, estopY, estopZ, 17, 15, 11, mats.estopRed, 28);
+  const cap = cyl(body, -144, estopY, estopZ, 18, 15.5, 11, mats.estopRed, 28);
   cap.rotation.z = Math.PI / 2;
 
-  // Articulated CNC aluminum tablet mount arm & sleek beveled terminal bezel
-  box(body, 868, 439, 548, 34, 48, 28, mats.anodizedDark);
-  const armJoint = cyl(body, 886, 439, 562, 13, 13, 28, mats.brushedSilver, 20);
+  // Laser-etched industrial rating & compliance nameplate on left flank (adds crisp macro-level realism!)
+  const plateCanvas = document.createElement("canvas");
+  plateCanvas.width = 512;
+  plateCanvas.height = 256;
+  const pctx = plateCanvas.getContext("2d");
+  pctx.fillStyle = "#1c242e";
+  pctx.fillRect(0, 0, 512, 256);
+  pctx.strokeStyle = "#8a9bae";
+  pctx.lineWidth = 6;
+  pctx.strokeRect(8, 8, 496, 240);
+  pctx.fillStyle = "#d8e6f2";
+  pctx.font = "700 34px ui-monospace, SFMono-Regular, Menlo, monospace";
+  pctx.fillText("OPENPREP PA-800", 28, 56);
+  pctx.fillStyle = "#6ad8e8";
+  pctx.fillRect(28, 72, 456, 3);
+  pctx.fillStyle = "#aebdcb";
+  pctx.font = "600 21px ui-monospace, SFMono-Regular, Menlo, monospace";
+  pctx.fillText("MODEL : FLEX-8 LIQUID HANDLER", 28, 114);
+  pctx.fillText("POWER : 100-240V~ 50/60Hz 1200W", 28, 148);
+  pctx.fillText("CLASS : ISO-5 CLEANROOM · CE", 28, 182);
+  pctx.fillText("S/N   : OP2026-0418-CN", 28, 216);
+  const plateTex = new T.CanvasTexture(plateCanvas);
+  plateTex.colorSpace = T.SRGBColorSpace;
+  plateTex.anisotropy = 4;
+  const nameplateMesh = new T.Mesh(
+    new T.PlaneGeometry(118, 59),
+    new T.MeshStandardMaterial({
+      map: plateTex,
+      roughness: 0.34,
+      metalness: 0.65,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }),
+  );
+  nameplateMesh.rotation.y = -Math.PI / 2;
+  nameplateMesh.position.set(openPrepCabinet.left - 3.6, 92, openPrepCabinet.rear + 148);
+  nameplateMesh.castShadow = false;
+  body.add(nameplateMesh);
+
+  // Substantial CNC-machined articulated VESA aluminum tablet mount arm & precision dual-material terminal
+  box(body, 868, 439, 548, 36, 56, 32, mats.anodizedDark);
+  for (const by of [419, 459]) {
+    const bolt = cyl(body, 886, by, 548, 3.2, 3.2, 3, mats.chromeRail, 6);
+    bolt.rotation.z = Math.PI / 2;
+  }
+  const armJoint = cyl(body, 887, 439, 563, 14, 14, 34, mats.brushedSilver, 20);
   armJoint.rotation.x = Math.PI / 2;
-  box(body, 898, 439, 566, 46, 30, 16, mats.anodizedCharcoal);
-  const screenBezel = panel(body, 753, 335, 579, 313, 209, 13, 10, mats.trimDark);
+  box(body, 902, 439, 567, 54, 34, 18, mats.anodizedCharcoal);
+  // Brushed aluminum rear tablet enclosure shell + slim black beveled glass front bezel
+  panel(body, 751, 333, 574, 317, 213, 8, 12, mats.brushedSilver);
+  const screenBezel = panel(body, 753, 335, 581, 313, 209, 11, 10, mats.trimDark);
   screenBezel.userData.deviceScreen = true;
 
   function canvasPlane(x, y, z, w, h, paintCanvas, parent = body, cw = 640, ch = 320) {
@@ -211,13 +367,16 @@ function createEquipmentAppearance(T, scene, renderer, root, mats) {
     paintCanvas(ctx);
     const texture = new T.CanvasTexture(canvas);
     texture.colorSpace = T.SRGBColorSpace;
-    texture.anisotropy = 4;
+    texture.anisotropy = 8;
     const mesh = new T.Mesh(
       new T.PlaneGeometry(w, h),
       new T.MeshBasicMaterial({
         map: texture,
         transparent: true,
         toneMapped: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
       }),
     );
     mesh.position.set(x, y, z);
@@ -225,17 +384,20 @@ function createEquipmentAppearance(T, scene, renderer, root, mats) {
     return { ctx, texture, mesh, canvas };
   }
 
-  // Crisp laser-etched metallic-silver OpenPrep wordmark on upper-left of sliding door
-  canvasPlane(78, 768, 551.6, 232, 84, (c) => {
+  // Crisp laser-etched brushed-titanium OpenPrep wordmark on upper-left of sliding door (cleanly proud of 552.0mm door face)
+  const openPrepLogo = canvasPlane(78, 768, 553.0, 232, 84, (c) => {
     c.clearRect(0, 0, 640, 232);
-    c.font = "700 88px system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif";
-    c.fillStyle = "rgba(255, 255, 255, 0.85)";
+    c.font = "700 84px 'SF Pro Display', system-ui, -apple-system, 'Helvetica Neue', sans-serif";
+    c.fillStyle = "rgba(255, 255, 255, 0.78)";
     c.fillText("OpenPrep", 20, 155);
-    c.fillStyle = "#7e8e9f";
+    c.fillStyle = "#526273";
     c.fillText("OpenPrep", 20, 152);
   }, sash, 640, 232);
+  openPrepLogo.mesh.userData.noShadow = true;
+  openPrepLogo.mesh.castShadow = false;
 
-  const screen = canvasPlane(909, 439, 594, 286, 183, (c) =>
+  // Cleanly proud of screenBezel front face (581 + 11 + 2 = 594.0mm) to prevent any Z-fighting
+  const screen = canvasPlane(909, 439, 594.7, 286, 183, (c) =>
     c.clearRect(0, 0, 1024, 656),
     body, 1024, 656,
   );
@@ -244,13 +406,14 @@ function createEquipmentAppearance(T, scene, renderer, root, mats) {
 
   // Anti-glare glossy glass sheen directly over tablet screen
   const screenGlass = new T.Mesh(new T.PlaneGeometry(288, 185), mats.screenGlassClear);
-  screenGlass.position.set(909, 439, 595.2);
+  screenGlass.position.set(909, 439, 595.7);
   screenGlass.castShadow = false;
   screenGlass.renderOrder = 5;
   body.add(screenGlass);
 
+  // Subtle corner pin anchor at bottom-right of tablet bezel (keeps live touchscreen 100% unobstructed!)
   const screenDotAnchor = new T.Object3D();
-  screenDotAnchor.position.set(909, 439, 596);
+  screenDotAnchor.position.set(1046, 354, 596);
   body.add(screenDotAnchor);
 
   let lastSignature = "";
@@ -640,95 +803,71 @@ function createEquipmentAppearance(T, scene, renderer, root, mats) {
     uvLight.intensity = uvActive ? 3.2 : 0;
     mats.uvLedBar.emissiveIntensity = uvActive ? 2.4 : 0.0;
 
-    const sig = JSON.stringify([
-      s.index,
-      Math.floor(s.elapsed * 2),
-      s.plate,
-      Math.round(s.temp * 10),
-      Math.round(s.heat * 10),
-      Math.round(s.rpm),
-      Math.round(s.pcr * 10),
-      s.cycle,
-      upper.isOpen,
-      lower.isOpen,
-      Boolean(ui.playing),
-      ui.theme || "dark",
-      Boolean(ui.hoodOn),
-      uvActive,
-      lightActive,
-      Boolean(ui.muted),
-      ui.activeTab || "home",
-    ]);
+    const sig = `${s.index}|${Math.floor(s.elapsed * 2)}|${s.plate}|${Math.round(s.temp * 10)}|${Math.round(s.heat * 10)}|${Math.round(s.rpm)}|${Math.round(s.pcr * 10)}|${s.cycle}|${upper.isOpen ? 1 : 0}|${lower.isOpen ? 1 : 0}|${ui.playing ? 1 : 0}|${ui.theme || "dark"}|${ui.hoodOn ? 1 : 0}|${uvActive ? 1 : 0}|${lightActive ? 1 : 0}|${ui.muted ? 1 : 0}|${ui.activeTab || "home"}`;
     if (sig === lastSignature) return;
     lastSignature = sig;
     paintClientScreen(s, ui);
   }
 
-  // Seamless obsidian optical bench floor + illuminated coordinate grid + precision halo ring + soft contact shadow
-  const floor = new T.Mesh(
-    new T.PlaneGeometry(8600, 8600),
-    new T.MeshStandardMaterial({
-      color: 0x070d16,
-      roughness: 0.56,
-      metalness: 0.2,
-      envMapIntensity: 0.24,
-    }),
+  // Fast Layer-2 raycast bounding box for hover/click picking the machine from Lab overview (12 tris vs 18,778 tris, 0 draw calls)
+  const machineHitbox = new T.Mesh(
+    new T.BoxGeometry(openPrepCabinet.width + 24, 912, openPrepCabinet.depth + 56),
+    new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false }),
   );
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.set(374, -23, 165);
-  floor.receiveShadow = true;
-  floor.castShadow = false;
-  body.add(floor);
+  machineHitbox.position.set(cxCab, 434, czCab + 18);
+  machineHitbox.layers.set(2);
+  machineHitbox.userData.noShadow = true;
+  machineHitbox.castShadow = false;
+  body.add(machineHitbox);
 
-  const benchGrid = new T.Mesh(
-    new T.PlaneGeometry(3400, 3400),
-    new T.MeshBasicMaterial({
-      map: mats.textures.benchGridTex,
-      transparent: true,
-      depthWrite: false,
-      opacity: 0.72,
-    }),
-  );
-  benchGrid.rotation.x = -Math.PI / 2;
-  benchGrid.position.set(374, -22.2, 165);
-  benchGrid.castShadow = false;
-  body.add(benchGrid);
+  // Merge static enclosure meshes on body, sash, and lowerHinge to collapse ~118 housing meshes into ~22 draw calls
+  window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, lowerHinge, {
+    exclude: [lowerDotAnchor],
+    mergeTransparent: false,
+  });
+  window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, sash, {
+    exclude: [windowPanel, openPrepLogo.mesh],
+    mergeTransparent: false,
+  });
+  window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, body, {
+    exclude: [
+      door,
+      lowerHinge,
+      interiorLight,
+      uvLight,
+      interiorLightBarF,
+      interiorLightBarR,
+      uvBar,
+      screen.mesh,
+      screenGlass,
+      screenBezel,
+      nameplateMesh,
+      screenDotAnchor,
+      machineHitbox,
+    ],
+    mergeTransparent: false,
+  });
 
-  if (mats.textures.stageHaloTex) {
-    const stageHalo = new T.Mesh(
-      new T.PlaneGeometry(1780, 1780),
-      new T.MeshBasicMaterial({
-        map: mats.textures.stageHaloTex,
-        transparent: true,
-        depthWrite: false,
-        opacity: 0.95,
-      }),
-    );
-    stageHalo.rotation.x = -Math.PI / 2;
-    stageHalo.position.set(
-      openPrepCabinet.left + openPrepCabinet.width / 2,
-      -22.0,
-      openPrepCabinet.rear + openPrepCabinet.depth / 2 + 12,
-    );
-    stageHalo.castShadow = false;
-    body.add(stageHalo);
-  }
+  // Snapshot OpenPrep enclosure children before adding bench contact shadow / external lab room
+  const machineTargets = body.children.filter((c) => c !== machineHitbox);
 
+  // Soft contact shadow directly under OpenPrep on the laboratory benchtop (Y = -23 mm)
   const contactShadow = new T.Mesh(
-    new T.PlaneGeometry(openPrepCabinet.width * 1.42, openPrepCabinet.depth * 1.48),
+    new T.PlaneGeometry(openPrepCabinet.width * 1.18, openPrepCabinet.depth * 1.24),
     new T.MeshBasicMaterial({
       map: mats.textures.contactShadowMap,
       transparent: true,
       depthWrite: false,
-      opacity: 1.0,
+      opacity: 0.85,
     }),
   );
   contactShadow.rotation.x = -Math.PI / 2;
   contactShadow.position.set(
     openPrepCabinet.left + openPrepCabinet.width / 2,
-    -21.8,
-    openPrepCabinet.rear + openPrepCabinet.depth / 2 + 12,
+    -22.4,
+    openPrepCabinet.rear + openPrepCabinet.depth / 2 + 6,
   );
+  contactShadow.userData.noShadow = true;
   contactShadow.castShadow = false;
   body.add(contactShadow);
 
@@ -739,6 +878,8 @@ function createEquipmentAppearance(T, scene, renderer, root, mats) {
     advanceDoor,
     doorAnchors: { upper: upperDotAnchor, lower: lowerDotAnchor, screen: screenDotAnchor },
     screenTargets: [screen.mesh, screenBezel],
+    machineTargets,
+    machineHitbox,
     screenPose: { center: [909, 439, 594], width: 286, height: 183 },
     get lowerOpen() { return lower.fullyOpen; },
     get lowerTargetOpen() { return lower.isOpen; },

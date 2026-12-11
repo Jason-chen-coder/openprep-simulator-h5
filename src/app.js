@@ -128,17 +128,41 @@ function configure() {
     $("play").disabled = $("step").disabled = true;
   }
 }
+let drawerOpen = false;
+let activeDrawerName = "";
+let lastModulesSig = "";
+let lastStackLegendSig = "";
+let lastHudTempSig = "";
+let lastHudHeatSig = "";
+let lastHudPcrSig = "";
+let lastHudPlate = "";
+let lastHudChannels = "";
+
 function report() {
   const s = state,
     k = $("slot").value;
-  renderSlotStack($("stackLegend"), k, s, model);
   scene?.inspectSlot(k);
+  if (drawerOpen && activeDrawerName === "stack") {
+    const stackSig = `${k}|${s.plate}|${s.removed.length}|${s.lid}`;
+    if (stackSig !== lastStackLegendSig) {
+      lastStackLegendSig = stackSig;
+      renderSlotStack($("stackLegend"), k, s, model);
+    }
+  }
   if ($("stackDialog").open) updateExpandedLayers(k);
   const lidLabel = s.lid === 1 ? "开盖" : s.lid === 0 ? "闭盖" : "盖体移动";
   const tempActive = Math.abs(s.temp - 22) > 0.5;
   const heatActive = Math.abs(s.heat - 22) > 0.5 || s.rpm > 0;
   const pcrActive = Math.abs(s.pcr - 22) > 0.5 || s.cycle > 0 || s.lid === 0;
-  $("modules").innerHTML = `
+  const tempVal = s.temp.toFixed(1);
+  const heatVal = s.heat.toFixed(1);
+  const rpmVal = Math.round(s.rpm);
+  const pcrVal = s.pcr.toFixed(1);
+  if (drawerOpen && activeDrawerName === "modules") {
+    const modSig = `${tempVal}|${tempActive ? 1 : 0}|${heatVal}|${rpmVal}|${heatActive ? 1 : 0}|${pcrVal}|${s.cycle}|${lidLabel}|${pcrActive ? 1 : 0}`;
+    if (modSig !== lastModulesSig) {
+      lastModulesSig = modSig;
+      $("modules").innerHTML = `
     <div class="mod-telemetry-card${tempActive ? " is-active" : ""}">
       <div class="mod-card-head">
         <span class="mod-slot-tag">3-2</span>
@@ -146,7 +170,7 @@ function report() {
         <span class="mod-status-dot"></span>
       </div>
       <div class="mod-card-metrics">
-        <b>${s.temp.toFixed(1)} <small>°C</small></b>
+        <b>${tempVal} <small>°C</small></b>
       </div>
     </div>
     <div class="mod-telemetry-card${heatActive ? " is-active" : ""}">
@@ -156,8 +180,8 @@ function report() {
         <span class="mod-status-dot"></span>
       </div>
       <div class="mod-card-metrics">
-        <b>${s.heat.toFixed(1)} <small>°C</small></b>
-        <b>${Math.round(s.rpm)} <small>rpm</small></b>
+        <b>${heatVal} <small>°C</small></b>
+        <b>${rpmVal} <small>rpm</small></b>
       </div>
     </div>
     <div class="mod-telemetry-card${pcrActive ? " is-active" : ""}">
@@ -167,11 +191,13 @@ function report() {
         <span class="mod-status-dot"></span>
       </div>
       <div class="mod-card-metrics">
-        <b>${s.pcr.toFixed(1)} <small>°C</small></b>
+        <b>${pcrVal} <small>°C</small></b>
         <b>${s.cycle}/2 <small>CYC</small></b>
       </div>
     </div>
   `;
+    }
+  }
   const done = s.index === s.steps.length;
   const runStateKey = configError ? 'error' : done ? 'done' : playing ? 'running' : s.elapsed ? 'paused' : 'idle';
   $('runState').textContent = configError ? '配置待修正' : done ? '仿真完成' : playing ? '运行中' : s.elapsed ? '已暂停' : '待运行';
@@ -234,24 +260,50 @@ function report() {
   }
   const hudTicker = $("hudTicker");
   if (hudTicker) hudTicker.dataset.state = runStateKey;
-  if ($("hudTemp")) {
-    $("hudTemp").innerHTML = `${s.temp.toFixed(1)} <small>°C</small>`;
-    $("teleTempCard")?.classList.toggle("is-active", tempActive);
+  const hudTempEl = $("hudTemp");
+  if (hudTempEl) {
+    const tSig = `${tempVal}|${tempActive ? 1 : 0}`;
+    if (tSig !== lastHudTempSig) {
+      lastHudTempSig = tSig;
+      hudTempEl.innerHTML = `${tempVal} <small>°C</small>`;
+      $("teleTempCard")?.classList.toggle("is-active", tempActive);
+    }
   }
-  if ($("hudHeat")) {
-    $("hudHeat").innerHTML = `${s.heat.toFixed(1)} <small>°C</small> · ${Math.round(s.rpm)} <small>rpm</small>`;
-    $("teleHeatCard")?.classList.toggle("is-active", heatActive);
+  const hudHeatEl = $("hudHeat");
+  if (hudHeatEl) {
+    const hSig = `${heatVal}|${rpmVal}|${heatActive ? 1 : 0}`;
+    if (hSig !== lastHudHeatSig) {
+      lastHudHeatSig = hSig;
+      hudHeatEl.innerHTML = `${heatVal} <small>°C</small> · ${rpmVal} <small>rpm</small>`;
+      $("teleHeatCard")?.classList.toggle("is-active", heatActive);
+    }
   }
-  if ($("hudPcr")) {
-    $("hudPcr").innerHTML = `${s.pcr.toFixed(1)} <small>°C</small> · ${s.cycle}/2`;
-    $("telePcrCard")?.classList.toggle("is-active", pcrActive);
+  const hudPcrEl = $("hudPcr");
+  if (hudPcrEl) {
+    const pSig = `${pcrVal}|${s.cycle}|${pcrActive ? 1 : 0}`;
+    if (pSig !== lastHudPcrSig) {
+      lastHudPcrSig = pSig;
+      hudPcrEl.innerHTML = `${pcrVal} <small>°C</small> · ${s.cycle}/2`;
+      $("telePcrCard")?.classList.toggle("is-active", pcrActive);
+    }
   }
-  if ($("hudPlate")) {
-    $("hudPlate").textContent = s.plate === "grip" ? "抓手搬运中" : model.formatLoc(s.plate);
+  const hudPlateEl = $("hudPlate");
+  if (hudPlateEl) {
+    const plateStr = s.plate === "grip" ? "抓手搬运中" : model.formatLoc(s.plate);
+    if (plateStr !== lastHudPlate) {
+      lastHudPlate = plateStr;
+      hudPlateEl.textContent = plateStr;
+    }
   }
-  if ($("hudChannels")) {
-    const activeCh = s.channels.filter((c) => c.enabled).length;
-    $("hudChannels").textContent = `${activeCh} / ${s.channels.length} CH`;
+  const hudChEl = $("hudChannels");
+  if (hudChEl) {
+    let activeCh = 0;
+    for (let i = 0; i < s.channels.length; i++) if (s.channels[i].enabled) activeCh++;
+    const chStr = `${activeCh} / ${s.channels.length} CH`;
+    if (chStr !== lastHudChannels) {
+      lastHudChannels = chStr;
+      hudChEl.textContent = chStr;
+    }
   }
   const key = JSON.stringify([s.channels, playing || s.elapsed > 0]);
   if (key !== stamp) {
@@ -283,8 +335,8 @@ $("reset").onclick = () => {
   previous = 0;
   configure();
 };
-$("iso").onclick = () => scene?.view(false);
-$("top").onclick = () => scene?.view(true);
+$("iso").onclick = () => { exitLabwareVaultUI({ restoreRoute: true }); scene?.view(false); };
+$("top").onclick = () => { exitLabwareVaultUI({ restoreRoute: true }); scene?.view(true); };
 
 function getClientContext() {
   return {
@@ -363,6 +415,17 @@ const doorHotspots = {
     $("scene").append(btn);
     return btn;
   })(),
+  vault: (() => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "vaultHotspot";
+    btn.className = "door-hotspot vault-hotspot";
+    btn.hidden = true;
+    btn.innerHTML = `<span class="door-dot-ring"></span><span class="door-dot-core"></span><span class="door-dot-tip">3D 耗材库 (67) ↗</span>`;
+    btn.onclick = () => openLabwareVaultMode();
+    $("scene").append(btn);
+    return btn;
+  })(),
 };
 
 const laneHotspots = new Map();
@@ -380,46 +443,70 @@ function getLaneHotspot(id) {
   return laneHotspots.get(id);
 }
 
+function syncHotspotBtn(btn, info, { open, disabled, tip }) {
+  const cache = btn._hsCache || (btn._hsCache = { vis: false, x: NaN, y: NaN, open: null, dis: null, tip: null, tipEl: btn.querySelector(".door-dot-tip") });
+  if (!info || !info.visible) {
+    if (cache.vis !== false || !btn.hidden) {
+      cache.vis = false;
+      btn.hidden = true;
+    }
+    return;
+  }
+  if (!cache.vis || btn.hidden) {
+    cache.vis = true;
+    btn.hidden = false;
+  }
+  const rx = Math.round(info.x * 2) * 0.5;
+  const ry = Math.round(info.y * 2) * 0.5;
+  if (rx !== cache.x || ry !== cache.y) {
+    cache.x = rx;
+    cache.y = ry;
+    btn.style.transform = `translate3d(${rx}px, ${ry}px, 0)`;
+  }
+  if (disabled !== undefined && disabled !== cache.dis) {
+    cache.dis = disabled;
+    btn.disabled = disabled;
+  }
+  const isOpen = Boolean(open);
+  if (isOpen !== cache.open) {
+    cache.open = isOpen;
+    btn.classList.toggle("is-open", isOpen);
+  }
+  if (tip !== cache.tip) {
+    cache.tip = tip;
+    if (cache.tipEl) cache.tipEl.textContent = tip;
+    btn.setAttribute("aria-label", tip);
+  }
+}
+
 function updateDoorHotspots(doors) {
   if (!doors) return;
   const blocked = Boolean(scene?.drawersOut());
   for (const [which, btn] of Object.entries(doorHotspots)) {
     const info = doors[which];
-    if (!info || !info.visible) {
-      btn.hidden = true;
-      continue;
-    }
-    btn.hidden = false;
-    btn.style.transform = `translate3d(${info.x}px, ${info.y}px, 0)`;
     const isBlocked = which === "lower" && blocked;
-    btn.disabled = isBlocked;
-    btn.classList.toggle("is-open", Boolean(info.open));
     const tip = which === "screen"
       ? "点击操控终端 ↗"
-      : isBlocked
-        ? "请先推回 Lane"
-        : which === "upper"
-          ? info.open ? "关闭上门 ↓" : "打开上门 ↑"
-          : info.open ? "收起下门 ↑" : "下翻开门 ↓";
-    btn.querySelector(".door-dot-tip").textContent = tip;
-    btn.setAttribute("aria-label", tip);
+      : which === "vault"
+        ? "3D 耗材库 (67) ↗"
+        : isBlocked
+          ? "请先推回 Lane"
+          : which === "upper"
+            ? info?.open ? "关闭上门 ↓" : "打开上门 ↑"
+            : info?.open ? "收起下门 ↑" : "下翻开门 ↓";
+    syncHotspotBtn(btn, info, { open: info?.open, disabled: isBlocked, tip });
   }
   const laneMap = doors.lanes || {};
   for (const [id, info] of Object.entries(laneMap)) {
     const btn = getLaneHotspot(id);
-    if (!info || !info.visible) {
-      btn.hidden = true;
-      continue;
-    }
-    btn.hidden = false;
-    btn.style.transform = `translate3d(${info.x}px, ${info.y}px, 0)`;
-    btn.classList.toggle("is-open", Boolean(info.open));
-    const tip = info.open ? `推回 Lane ${id} ↑` : `拉出 Lane ${id} ↓`;
-    btn.querySelector(".door-dot-tip").textContent = tip;
-    btn.setAttribute("aria-label", tip);
+    const tip = info?.open ? `推回 Lane ${id} ↑` : `拉出 Lane ${id} ↓`;
+    syncHotspotBtn(btn, info, { open: info?.open, tip });
   }
   for (const [id, btn] of laneHotspots) {
-    if (!Object.hasOwn(laneMap, id)) btn.hidden = true;
+    if (!Object.hasOwn(laneMap, id) && !btn.hidden) {
+      btn.hidden = true;
+      if (btn._hsCache) btn._hsCache.vis = false;
+    }
   }
 }
 
@@ -433,7 +520,8 @@ function handleScreenFocus(phase, tf) {
   }
   if (phase === "entering") {
     if (typeof closeDrawer === "function") closeDrawer();
-    updateDoorHotspots({ upper: { visible: false }, lower: { visible: false }, screen: { visible: false } });
+    if (typeof exitLabwareVaultUI === "function") exitLabwareVaultUI({ restoreRoute: true });
+    updateDoorHotspots({ upper: { visible: false }, lower: { visible: false }, screen: { visible: false }, vault: { visible: false } });
     $("scene").classList.add("is-screen-transitioning");
     if (typeof indicateView === "function") indicateView("screenView");
   } else if (phase === "focused") {
@@ -453,21 +541,11 @@ function handleScreenFocus(phase, tf) {
     $("scene").classList.remove("is-screen-focused", "is-screen-transitioning");
     robotClient.setOpen(false);
     if (typeof indicateView === "function" && $("viewName").textContent === "设备屏幕") {
-      indicateView(lastNonScreenViewId || "machineView");
+      indicateView(lastNonScreenViewId || "labView");
     }
   }
 }
 
-try {
-  scene = createDeckScene($("scene"), pick, handleScreenFocus);
-} catch (e) {
-  const fallback = document.createElement("div");
-  fallback.className = "scene-fallback";
-  fallback.setAttribute("role", "alert");
-  fallback.textContent = "三维视图需要支持 WebGL 2 的浏览器。";
-  $("scene").prepend(fallback);
-  console.error(e);
-}
 let last = 0;
 function frame(t) {
   if (playing) {
@@ -488,108 +566,164 @@ function frame(t) {
   syncLaneControls();
   requestAnimationFrame(frame);
 }
-report();
-requestAnimationFrame(frame);
 
 for (const [id, mode] of [
   ["flexView", "flex"],
   ["gripView", "grip"],
   ["follow", "auto"],
 ])
-  $(id).onclick = () => scene?.focus(mode);
+  $(id).onclick = () => { exitLabwareVaultUI({ restoreRoute: true }); scene?.focus(mode); };
 
-// Open the normal simulation at the release phase for visual review.
-if (location.hash === "#discard") {
-  const release = state.steps.findIndex(
-    (action) => action.title === "弃头 · 推离吸头",
-  );
-  while (state.index < release)
-    model.advance(state, state.steps[state.index].duration);
-  scene?.focus("flex");
-  report();
-}
+$("bankView").onclick = () => { exitLabwareVaultUI({ restoreRoute: true }); scene?.focus("flex", true); };
+$("carrierView").onclick = () => { exitLabwareVaultUI({ restoreRoute: true }); scene?.viewCarriers(); };
+$("labView").onclick = () => { exitLabwareVaultUI({ restoreRoute: true }); scene?.viewLab(); };
+$("laptopView").onclick = () => { exitLabwareVaultUI({ restoreRoute: true }); scene?.viewLaptop(); };
+$("machineView").onclick = () => { exitLabwareVaultUI({ restoreRoute: true }); scene?.viewMachine(); };
+$("modulesView").onclick = () => { exitLabwareVaultUI({ restoreRoute: true }); scene?.viewModules(); };
+if ($("vaultView")) $("vaultView").onclick = () => openLabwareVaultMode();
 
-if (["#gripper", "#grip-hold", "#scan"].includes(location.hash)) {
-  const approach = state.steps.findIndex((action) =>
-    location.hash === "#scan"
-      ? action.title.startsWith("抓手扫码 · 横向扫读")
-      : action.title.startsWith(location.hash === "#grip-hold" ? "抓手 XY · 搬运至" : "抓手 Z · 下降至夹持面"),
-  );
-  while (state.index < approach)
-    model.advance(state, state.steps[state.index].duration);
-  if (location.hash === "#scan") {
-    model.advance(state, 0.35);
-    scene?.viewStacks();
-  } else {
-    scene?.focus("grip");
+function applyInitialHashView() {
+  // Open the normal simulation at the release phase for visual review.
+  if (location.hash === "#discard") {
+    const release = state.steps.findIndex(
+      (action) => action.title === "弃头 · 推离吸头",
+    );
+    while (state.index < release)
+      model.advance(state, state.steps[state.index].duration);
+    scene?.focus("flex");
+    report();
   }
-  report();
+
+  if (["#gripper", "#grip-hold", "#scan"].includes(location.hash)) {
+    const approach = state.steps.findIndex((action) =>
+      location.hash === "#scan"
+        ? action.title.startsWith("抓手扫码 · 横向扫读")
+        : action.title.startsWith(location.hash === "#grip-hold" ? "抓手 XY · 搬运至" : "抓手 Z · 下降至夹持面"),
+    );
+    while (state.index < approach)
+      model.advance(state, state.steps[state.index].duration);
+    if (location.hash === "#scan") {
+      model.advance(state, 0.35);
+      scene?.viewStacks();
+    } else {
+      scene?.focus("grip");
+    }
+    report();
+  }
+
+  if (["#pipette", "#channels", "#front-aspirate"].includes(location.hash)) {
+    const aspirate = state.steps.findIndex(action => action.title.startsWith("吸液 · CH"));
+    while (state.index < aspirate) model.advance(state, state.steps[state.index].duration);
+    if (location.hash === "#front-aspirate") scene?.viewMachine();
+    else scene?.focus("flex", location.hash === "#channels");
+    report();
+  }
+
+  if (location.hash === "#pickup") {
+    const opening = state.steps.findIndex(
+      (action) =>
+        action.title.startsWith("取头") && action.title.includes("到达孔口"),
+    );
+    while (state.index < opening)
+      model.advance(state, state.steps[state.index].duration);
+    scene?.focus("flex");
+    report();
+  }
+
+  if (location.hash === "#carriers") scene?.viewCarriers();
+  if (location.hash === "#machine") scene?.viewMachine();
+  if (location.hash === "#laptop") scene?.viewLaptop();
+  if (location.hash === "#vault") openLabwareVaultMode(null, { immediate: true, updateRoute: false });
+  if (location.hash === "#modules") scene?.viewModules();
+  if (location.hash === "#deck") scene?.view(false);
+  if (location.hash === "#front-aspirate") scene?.toggleDoor("upper");
+  if (location.hash === "#stacks") scene?.viewStacks();
+  if (location.hash === "#pcr") scene?.viewPcr();
+  if (location.hash === "#screen") scene?.focusScreen();
 }
 
-$("bankView").onclick = () => scene?.focus("flex", true);
-if (["#pipette", "#channels", "#front-aspirate"].includes(location.hash)) {
-  const aspirate = state.steps.findIndex(action => action.title.startsWith("吸液 · CH"));
-  while (state.index < aspirate) model.advance(state, state.steps[state.index].duration);
-  if (location.hash === "#front-aspirate") scene?.viewMachine();
-  else scene?.focus("flex", location.hash === "#channels");
-  report();
-}
-
-if (location.hash === "#pickup") {
-  const opening = state.steps.findIndex(
-    (action) =>
-      action.title.startsWith("取头") && action.title.includes("到达孔口"),
-  );
-  while (state.index < opening)
-    model.advance(state, state.steps[state.index].duration);
-  scene?.focus("flex");
-  report();
-}
-
-$("carrierView").onclick = () => scene?.viewCarriers();
-if (location.hash === "#carriers") scene?.viewCarriers();
-
-$("machineView").onclick = () => scene?.viewMachine();
-$("modulesView").onclick = () => scene?.viewModules();
-if (location.hash === "#modules") scene?.viewModules();
-if (location.hash === "#deck") scene?.view(false);
-
-if (location.hash === "#front-aspirate") scene?.toggleDoor("upper");
-
+const _playBtn = $("play");
+const _stepBtn = $("step");
+let _lastLaneDisabled = null;
 function syncLaneControls() {
   if (!scene) return;
   const out = scene.drawersOut();
   if (out && playing) { playing = false; report(); }
-  $('play').disabled = $('step').disabled = out || !!configError || state.index === state.steps.length;
+  const dis = out || !!configError || state.index === state.steps.length;
+  if (dis !== _lastLaneDisabled) {
+    _lastLaneDisabled = dis;
+    _playBtn.disabled = _stepBtn.disabled = dis;
+  }
 }
 
-$("stackView").onclick = () => scene?.viewStacks();
-if (location.hash === "#stacks") scene?.viewStacks();
-$("pcrView").onclick = () => scene?.viewPcr();
-if (location.hash === "#pcr") scene?.viewPcr();
-$("screenView").onclick = () => scene?.focusScreen();
+$("stackView").onclick = () => { exitLabwareVaultUI({ restoreRoute: true }); scene?.viewStacks(); };
+$("pcrView").onclick = () => { exitLabwareVaultUI({ restoreRoute: true }); scene?.viewPcr(); };
+$("screenView").onclick = () => { exitLabwareVaultUI({ restoreRoute: true }); scene?.focusScreen(); };
 
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && (robotClient.open || scene?.screenFocused)) {
     scene?.exitScreen();
+  } else if (event.key === "Escape" && vaultUI?.open) {
+    if (vaultUI.mode === "detail") {
+      vaultUI.openList({ notifyScene: true, updateRoute: true });
+    } else {
+      exitLabwareVaultUI({ restoreRoute: true, returnToLab: true });
+    }
   }
 });
 
 const viewMenu = document.querySelector('.view-menu');
-let lastNonScreenViewId = 'machineView';
+let lastNonScreenViewId = 'labView';
+let currentViewId = '';
+let hudRevealGlassTimer1 = 0;
+let hudRevealGlassTimer2 = 0;
 function indicateView(id) {
+  const prevViewId = currentViewId;
+  currentViewId = id;
   if (id !== 'screenView') lastNonScreenViewId = id;
   for (const button of viewMenu.querySelectorAll('button')) {
     button.setAttribute('aria-pressed', String(button.id === id));
   }
   $('viewName').textContent = $(id).textContent;
+
+  const sceneEl = $('scene');
+  if (sceneEl) {
+    const isLab = id === 'labView';
+    const wasHudHidden =
+      sceneEl.classList.contains('is-lab-overview') ||
+      prevViewId === 'vaultView' ||
+      prevViewId === 'screenView';
+    sceneEl.classList.toggle('is-lab-overview', isLab);
+    if (isLab) {
+      clearTimeout(hudRevealGlassTimer1);
+      clearTimeout(hudRevealGlassTimer2);
+      if (drawerOpen && typeof closeDrawer === 'function') closeDrawer();
+      const moreMenu = $('moreMenu');
+      if (moreMenu) moreMenu.open = false;
+      const dlg = $('stackDialog');
+      if (dlg?.open) dlg.close();
+    } else if (wasHudHidden && id !== 'vaultView' && id !== 'screenView') {
+      // Wake Liquid Glass on telemetry card & bottom dock right as they fade in,
+      // then refresh once more after camera fly-in & slide transitions settle.
+      clearTimeout(hudRevealGlassTimer1);
+      clearTimeout(hudRevealGlassTimer2);
+      hudRevealGlassTimer1 = window.setTimeout(() => {
+        window.PrepAllLiquidGlass?.refreshAll?.();
+      }, 170);
+      hudRevealGlassTimer2 = window.setTimeout(() => {
+        window.PrepAllLiquidGlass?.refreshAll?.();
+      }, 780);
+    }
+  }
 }
 const initialViews = {
+  '#lab': 'labView', '#machine': 'machineView', '#laptop': 'laptopView', '#vault': 'vaultView',
+  '#labware-library': 'vaultView',
   '#deck': 'iso', '#modules': 'modulesView', '#pcr': 'pcrView', '#carriers': 'carrierView', '#stacks': 'stackView',
   '#channels': 'bankView', '#gripper': 'gripView', '#grip-hold': 'gripView',
   '#pipette': 'flexView', '#pickup': 'flexView', '#discard': 'flexView', '#screen': 'screenView',
 };
-indicateView(initialViews[location.hash] || 'machineView');
+indicateView(location.hash.startsWith('#labware/') ? 'vaultView' : (initialViews[location.hash] || 'labView'));
 viewMenu.addEventListener('click', event => {
   const button = event.target.closest('button');
   if (button) {
@@ -617,8 +751,6 @@ const drawerBackdrop = $('drawerBackdrop');
 const drawerTitle = $('drawerTitle');
 const drawerPanes = [...document.querySelectorAll('.drawer-pane')];
 const dockTabs = [...document.querySelectorAll('.dock-tab[data-open-drawer]')];
-let drawerOpen = false;
-let activeDrawerName = '';
 
 function syncDockTabs() {
   for (const tab of dockTabs) {
@@ -644,6 +776,10 @@ function openDrawer(name, title, { toggle = false } = {}) {
   syncDockTabs();
   sideDrawer.hidden = false;
   drawerBackdrop.hidden = false;
+  if (name === 'modules' || name === 'stack') {
+    report();
+    if (name === 'stack') scene?.markDirty?.();
+  }
   requestAnimationFrame(() => {
     sideDrawer.classList.add('is-open');
     drawerBackdrop.classList.add('is-open');
@@ -679,7 +815,6 @@ if (toggleTelemetryBtn && stageTelemetry) {
     toggleTelemetryBtn.setAttribute('aria-expanded', String(!collapsed));
   };
 }
-if (location.hash === "#screen") scene?.focusScreen();
 
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape') {
@@ -797,14 +932,98 @@ const labwareWorkspace = $('labwareWorkspace');
 const stationMain = $('station');
 const modeLinks = Array.from(document.querySelectorAll('.hdr-mode-nav a'));
 let labwareLib = null;
+let sceneBootAttempted = false;
+
+function pushRouteHash(nextHash) {
+  if (location.hash !== nextHash) history.pushState(null, '', nextHash);
+  updateModeHighlight(nextHash);
+}
+
+const vaultUI = typeof createLabwareVaultUI === 'function'
+  ? createLabwareVaultUI($("scene"), {
+      onFocusVault: () => {
+        scene?.viewVault?.();
+        indicateView('vaultView');
+      },
+      onSelectItem: (loadName) => {
+        scene?.focusLabwareItem?.(loadName);
+        indicateView('vaultView');
+      },
+      onFilterChange: (matchedLoadNamesOrNull) => {
+        scene?.setLabwareFilter?.(matchedLoadNamesOrNull);
+      },
+      onClose: () => {
+        scene?.clearLabwareSelection?.();
+        scene?.viewLab?.();
+        indicateView('labView');
+        if (location.hash === '#labware-library' || location.hash.startsWith('#labware/')) {
+          pushRouteHash('#station');
+        }
+      },
+      onRouteChange: pushRouteHash,
+      onToast: showToast,
+      getSlotMeta: (ln) => scene?.labVault?.getSlotMeta?.(ln) || null,
+    })
+  : null;
+
+function openLabwareVaultMode(loadName = null, { immediate = false, updateRoute = true } = {}) {
+  if (stackDialog.open) stackDialog.close();
+  closeDrawer();
+  for (const pop of headerPopovers) pop.open = false;
+  if (playing) { playing = false; report(); }
+  scene?.exitScreen?.(true);
+  robotClient.setOpen(false);
+  document.body.classList.remove('is-labware-mode');
+  labwareLib?.setVisible(false);
+  stationMain.hidden = false;
+  scene?.setPaused(false);
+  indicateView('vaultView');
+  if (loadName && vaultUI?.hasLabware(loadName)) {
+    vaultUI.openDetail(loadName, { notifyScene: false, updateRoute: false });
+    scene?.focusLabwareItem?.(loadName, immediate);
+    if (updateRoute) pushRouteHash(`#labware/${loadName}`);
+  } else {
+    vaultUI?.openList({ notifyScene: false, updateRoute: false });
+    scene?.viewVault?.(immediate);
+    if (updateRoute) pushRouteHash('#labware-library');
+  }
+}
+
+function exitLabwareVaultUI({ restoreRoute = false, returnToLab = false } = {}) {
+  if (!vaultUI?.open && !scene?.inVaultView) return;
+  vaultUI?.closePanel();
+  scene?.clearLabwareSelection?.();
+  if (returnToLab) {
+    scene?.viewLab?.();
+    indicateView('labView');
+  }
+  if (restoreRoute && (location.hash === '#labware-library' || location.hash.startsWith('#labware/'))) {
+    pushRouteHash('#station');
+  }
+}
+
+function handleLabwareEvent(ev) {
+  if (!ev) return;
+  if (ev.type === 'hoverItem') {
+    if (ev.loadName) vaultUI?.showHoverTip(ev.loadName, ev.meta, ev.x, ev.y);
+    else vaultUI?.hideHoverTip();
+  } else if (ev.type === 'openVault') {
+    vaultUI?.hideHoverTip();
+    openLabwareVaultMode(null, { updateRoute: true });
+  } else if (ev.type === 'selectItem' && ev.loadName) {
+    vaultUI?.hideHoverTip();
+    if (stackDialog.open) stackDialog.close();
+    closeDrawer();
+    for (const pop of headerPopovers) pop.open = false;
+    indicateView('vaultView');
+    vaultUI?.openDetail(ev.loadName, { notifyScene: false, updateRoute: true });
+  }
+}
 
 function ensureLabwareLibrary() {
   if (!labwareLib && labwareWorkspace && typeof createLabwareLibrary === 'function') {
     labwareLib = createLabwareLibrary(labwareWorkspace, {
-      onRouteChange: (nextHash) => {
-        if (location.hash !== nextHash) history.pushState(null, '', nextHash);
-        updateModeHighlight(nextHash);
-      },
+      onRouteChange: pushRouteHash,
       onToast: showToast,
     });
   }
@@ -820,10 +1039,27 @@ function updateModeHighlight(hash) {
   }
 }
 
-function syncWorkspaceRoute() {
+function syncWorkspaceRoute({ initial = false } = {}) {
   const hash = location.hash || '';
   updateModeHighlight(hash);
   if (hash === '#labware-library' || hash.startsWith('#labware/')) {
+    let ln = '';
+    if (hash.startsWith('#labware/')) {
+      try {
+        ln = decodeURIComponent(hash.slice('#labware/'.length));
+      } catch {
+        ln = '';
+      }
+    }
+    // Primary experience: stay inside the 3D Lab Room and focus the 67-item 3D Labware Vault!
+    if (scene && scene.labVault && vaultUI) {
+      openLabwareVaultMode(ln || null, { immediate: initial, updateRoute: false });
+      return;
+    }
+    // While 3D scene is still booting, wait for boot3DScene to finish before falling back to 2D
+    if (!sceneBootAttempted) return;
+
+    // Fallback for non-WebGL browsers: full-page 2D catalog
     if (stackDialog.open) stackDialog.close();
     closeDrawer();
     for (const pop of headerPopovers) pop.open = false;
@@ -835,28 +1071,37 @@ function syncWorkspaceRoute() {
     scene?.setPaused(true);
     const lib = ensureLabwareLibrary();
     lib?.setVisible(true);
-    if (hash.startsWith('#labware/')) {
-      let ln = '';
-      try {
-        ln = decodeURIComponent(hash.slice('#labware/'.length));
-      } catch {
-        ln = '';
-      }
-      if (ln && lib?.hasLabware(ln)) lib.openDetail(ln);
-      else lib?.openList();
-    } else {
-      lib?.openList();
-    }
+    if (ln && lib?.hasLabware(ln)) lib.openDetail(ln);
+    else lib?.openList();
     labwareWorkspace.scrollTop = 0;
   } else {
     document.body.classList.remove('is-labware-mode');
     labwareLib?.setVisible(false);
     stationMain.hidden = false;
     scene?.setPaused(false);
+    if (vaultUI?.open || scene?.inVaultView) {
+      exitLabwareVaultUI({ restoreRoute: false, returnToLab: !initial && hash === '#station' });
+    }
   }
 }
 
-window.addEventListener('hashchange', syncWorkspaceRoute);
+const brandHomeBtn = $('brandHomeBtn');
+if (brandHomeBtn) {
+  brandHomeBtn.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (stackDialog.open) stackDialog.close();
+    closeDrawer();
+    for (const pop of headerPopovers) pop.open = false;
+    scene?.exitScreen?.(true);
+    robotClient.setOpen(false);
+    exitLabwareVaultUI({ restoreRoute: true, returnToLab: false });
+    scene?.viewLab?.();
+    indicateView('labView');
+    pushRouteHash('#station');
+  });
+}
+
+window.addEventListener('hashchange', () => syncWorkspaceRoute({ initial: false }));
 document.addEventListener('click', (e) => {
   const link = e.target.closest('a.stack-detail-link');
   if (link) {
@@ -865,4 +1110,51 @@ document.addEventListener('click', (e) => {
     for (const pop of headerPopovers) pop.open = false;
   }
 });
-syncWorkspaceRoute();
+syncWorkspaceRoute({ initial: true });
+report();
+
+function boot3DScene() {
+  window.__openPrepBoot?.setStage("robotics", 66, "CONSTRUCTING CLEANROOM · 构建洁净室、耗材库与八通道移液机构…");
+  requestAnimationFrame(() => {
+    setTimeout(() => {
+      sceneBootAttempted = true;
+      try {
+        scene = createDeckScene(
+          $("scene"),
+          pick,
+          handleScreenFocus,
+          (viewId) => {
+            if (typeof indicateView === "function" && viewId) indicateView(viewId);
+          },
+          handleLabwareEvent,
+        );
+      } catch (e) {
+        const fallback = document.createElement("div");
+        fallback.className = "scene-fallback";
+        fallback.setAttribute("role", "alert");
+        fallback.textContent = "三维视图需要支持 WebGL 2 的浏览器。";
+        $("scene").prepend(fallback);
+        console.error(e);
+      }
+
+      $('openStack').disabled = !scene;
+      applyInitialHashView();
+      report();
+      syncWorkspaceRoute({ initial: true });
+      window.PrepAllLiquidGlass?.init();
+      requestAnimationFrame(frame);
+
+      if (!scene) {
+        window.__openPrepBoot?.finish();
+        return;
+      }
+
+      window.__openPrepBoot?.setStage("assets", 82, "SYNCING 3D ASSETS · 载入高精度数字人模型与 67 款耗材…");
+      Promise.resolve(scene.whenReady).then(() => {
+        window.__openPrepBoot?.finish();
+      });
+    }, 24);
+  });
+}
+
+boot3DScene();

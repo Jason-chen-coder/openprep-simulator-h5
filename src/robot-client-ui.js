@@ -1,9 +1,13 @@
 function createRobotClientUI(host, actions) {
+  let savedLang = "zh";
+  try {
+    if (localStorage.getItem("openprep_ui_lang") === "en") savedLang = "en";
+  } catch {}
   const uiState = {
     route: "/home",
     prevRoute: "/home",
     theme: "dark",
-    lang: "zh",
+    lang: savedLang,
     hoodOn: false,
     uvOn: false,
     lightOn: true,
@@ -22,6 +26,15 @@ function createRobotClientUI(host, actions) {
     uvStartedAt: 0,
     searchQuery: "",
     recordQuery: "",
+    recordSelectedIds: new Set(),
+    recordDeletedIds: new Set(),
+    recordDateStart: "",
+    recordDateEnd: "",
+    recordDatePickerOpen: false,
+    recordDateDraftStart: "",
+    recordDateDraftEnd: "",
+    recordConfirmDelete: false,
+    recordVersion: 0,
     previewProtocolId: "builtin-8ch",
     previewTab: "overview",
     previewMenuOpen: false,
@@ -68,6 +81,168 @@ function createRobotClientUI(host, actions) {
     ],
     toast: "",
     toastTimer: 0,
+    maint: {
+      account: "",
+      password: "",
+      obscure: true,
+      invalidLogin: false,
+      validating: false,
+      loginError: "",
+      refreshingModules: false,
+      modules: [
+        {
+          id: "local-p96",
+          type: "p96",
+          name: "P96 移液器",
+          locationName: "右侧机头",
+          status: "ready",
+          simulated: true,
+          hardwareReady: false,
+        },
+      ],
+      activeDrawer: null,
+      confirmDialog: null,
+      p96: {
+        tab: 0,
+        safeZ: 0,
+        logsExpanded: false,
+        logKind: "all",
+        selectedLogFile: "p96-maintenance-20261211.log",
+        downloadStatus: "",
+        needsReset: false,
+        syncedAt: "",
+        axes: [
+          { id: "x", unit: "mm", min: 0, max: 520, initial: 0, position: 0, homed: true, mode: "relative", value: "10", speed: "200", defaultSpeed: 200, minSpeed: 1, maxSpeed: 500, speedUnit: "mm/s", backendDefault: true, resolution: 0.01 },
+          { id: "y", unit: "mm", min: 0, max: 350, initial: 0, position: 0, homed: true, mode: "relative", value: "10", speed: "150", defaultSpeed: 150, minSpeed: 1, maxSpeed: 500, speedUnit: "mm/s", backendDefault: true, resolution: 0.01 },
+          { id: "z", unit: "mm", min: 0, max: 199, initial: 0, position: 0, homed: true, mode: "relative", value: "5", speed: "80", defaultSpeed: 80, minSpeed: 1, maxSpeed: 120, speedUnit: "mm/s", backendDefault: true, resolution: 0.01 },
+          { id: "p", unit: "µL", min: 0, max: 1000, initial: 0, position: 0, homed: true, mode: "relative", value: "50", speed: "100", defaultSpeed: 100, minSpeed: 1, maxSpeed: 500, speedUnit: "µL/s", backendDefault: true, resolution: 0.1 },
+          { id: "e", unit: "mm", min: 0, max: 25, initial: 0, position: 0, homed: true, mode: "relative", value: "2", speed: "10", defaultSpeed: 10, minSpeed: 0.5, maxSpeed: 20, speedUnit: "mm/s", backendDefault: true, resolution: 0.01 },
+        ],
+        paramsBaseline: {
+          xMin: 0,
+          xMax: 520,
+          xInitial: 0,
+          yInitial: 0,
+          zInitial: 0,
+          gripperAvoidanceX: 480,
+          trashOffsetX: 0,
+          trashOffsetY: 0,
+          trashOffsetZ: 0,
+        },
+        paramsDraft: {
+          xMin: "0",
+          xMax: "520",
+          xInitial: "0",
+          yInitial: "0",
+          zInitial: "0",
+          gripperAvoidanceX: "480",
+          trashOffsetX: "0",
+          trashOffsetY: "0",
+          trashOffsetZ: "0",
+        },
+        pickupBaseBaseline: 9.0,
+        pickupBaseDefault: 9.0,
+        pickupBaseMax: 199,
+        pickupBaseDraft: "9.0",
+        pickupOvertravel: {
+          single: 0.8,
+          "eight-multiple": 0.9,
+          "twelve-multiple": 0.9,
+          full: 1.0,
+        },
+        pickupApproachMm: 6,
+        pickupMaxSpeed: 83.33,
+        pickupFirstDefault: 83.33,
+        pickupSecondDefault: 5.0,
+        pickupLiftDefault: 8.0,
+        pickupFirstBaseline: 83.33,
+        pickupSecondBaseline: 5.0,
+        pickupLiftBaseline: 8.0,
+        pickupFirstDraft: "83.33",
+        pickupSecondDraft: "5.0",
+        pickupLiftDraft: "8.0",
+        liquidZApproachMm: 6,
+        liquidZMaxSpeed: 83.33,
+        liquidZSource: "shared",
+        liquidZDefaults: {
+          "aspirate.descentFast": 83.33,
+          "aspirate.descentWork": 3.0,
+          "aspirate.liftWork": 2.0,
+          "aspirate.liftFast": 10.0,
+          "dispense.descentFast": 83.33,
+          "dispense.descentWork": 3.0,
+          "dispense.liftWork": 2.0,
+          "dispense.liftFast": 10.0,
+        },
+        liquidZBaseline: {
+          "aspirate.descentFast": 83.33,
+          "aspirate.descentWork": 3.0,
+          "aspirate.liftWork": 2.0,
+          "aspirate.liftFast": 10.0,
+          "dispense.descentFast": 83.33,
+          "dispense.descentWork": 3.0,
+          "dispense.liftWork": 2.0,
+          "dispense.liftFast": 10.0,
+        },
+        liquidZDraft: {
+          "aspirate.descentFast": "83.33",
+          "aspirate.descentWork": "3",
+          "aspirate.liftWork": "2",
+          "aspirate.liftFast": "10",
+          "dispense.descentFast": "83.33",
+          "dispense.descentWork": "3",
+          "dispense.liftWork": "2",
+          "dispense.liftFast": "10",
+        },
+        ejectSpeedMin: 0,
+        ejectSpeedMax: 20,
+        ejectSpeedBaseline: 10.0,
+        ejectSpeedDraft: "10.0",
+        ejectSpeedSaved: false,
+        xySpeedMin: 0,
+        xySpeedMax: 500,
+        xySpeedBaseline: { x: 250.0, y: 150.0 },
+        xySpeedDraft: { x: "250.0", y: "150.0" },
+        xySpeedSaved: false,
+        xySegmentsOpen: false,
+        xySegments: [
+          { axis: "X", belowMm: 10, speed: 50 },
+          { axis: "Y", belowMm: 10, speed: 50 },
+        ],
+        logFiles: [
+          { kind: "all", fileName: "p96-maintenance-20261211.log" },
+          { kind: "err", fileName: "p96-error-20261211.log" },
+        ],
+        logs: [
+          { ts: "10:00:02", level: "INFO", msg: "P96 维护通道已就绪（离线仿真模式）" },
+          { ts: "10:00:03", level: "INFO", msg: "读取轴能力与位置快照完成：X/Y/Z/P/E 已复位" },
+        ],
+      },
+      weighing: {
+        selectedBrand: "mettlerToledo",
+        detectedBrand: null,
+        connection: "disabled",
+        measurement: null,
+        weightMg: null,
+        tareOffsetMg: 0,
+        rawWeightMg: 124.85,
+        sampleRateHz: 7,
+        sampledAt: "",
+        sampling: false,
+        sampleCancelled: false,
+        sampleError: "",
+        sampleSequence: 0,
+        completedSample: null,
+        controlNotice: "",
+        exportFiles: [
+          { name: "balance-20261211-093000.csv", modifiedAt: "2026-12-11 09:30:00" },
+          { name: "balance-20261210-164512.csv", modifiedAt: "2026-12-10 16:45:12" },
+        ],
+        selectedFile: "balance-20261211-093000.csv",
+        exportStatus: "",
+      },
+      version: 0,
+    },
   };
 
   const PROTOCOLS = [
@@ -211,7 +386,34 @@ function createRobotClientUI(host, actions) {
   const notifPopover = overlay.querySelector(".rc-notif-popover");
   const drawerHost = overlay.querySelector(".rc-alab-drawer-host");
   const toastEl = overlay.querySelector(".rc-toast");
+  const floatControls = overlay.querySelector(".rc-float-controls");
+  const floatHintEl = overlay.querySelector(".rc-float-hint");
   const fsBtn = overlay.querySelector('[data-rc-action="toggle-fullscreen"]');
+  const exitBtn = overlay.querySelector('[data-rc-action="exit"]');
+
+  function tText(str) {
+    if (uiState.lang !== "en" || !window.RobotClientI18n) return str;
+    return window.RobotClientI18n.localizeText(str, uiState.lang);
+  }
+
+  function applyI18n(el) {
+    if (uiState.lang !== "en" || !window.RobotClientI18n || !el) return;
+    window.RobotClientI18n.localizeElement(el, uiState.lang);
+  }
+
+  function syncChromeI18n() {
+    overlay.setAttribute("aria-label", tText("OpenPrep 设备端屏幕"));
+    tabbar.setAttribute("aria-label", tText("设备端主导航"));
+    if (floatHintEl) floatHintEl.textContent = tText("点击屏幕外空白处或按 Esc 返回 3D 整机");
+    if (fsBtn) {
+      fsBtn.textContent = uiState.fullscreen ? tText("还原屏幕") + " ⤡" : tText("全屏") + " ⤢";
+      fsBtn.title = tText("切换全屏显示");
+    }
+    if (exitBtn) {
+      exitBtn.textContent = tText("返回 3D 视图") + " ✕";
+      exitBtn.title = tText("返回 3D 设备视图 (Esc)");
+    }
+  }
 
   const TAB_ORDER = { home: 0, device: 1, protocol: 2, record: 3, settings: 4 };
   let pendingTabAnim = null;
@@ -258,8 +460,9 @@ function createRobotClientUI(host, actions) {
   let lastState = null;
 
   function showToast(msg) {
-    uiState.toast = msg;
-    toastEl.textContent = msg;
+    const localized = tText(msg);
+    uiState.toast = localized;
+    toastEl.textContent = localized;
     toastEl.hidden = false;
     clearTimeout(uiState.toastTimer);
     uiState.toastTimer = setTimeout(() => {
@@ -303,6 +506,8 @@ function createRobotClientUI(host, actions) {
     uiState.notifOpen = false;
     uiState.previewMenuOpen = false;
     uiState.protoMenuId = "";
+    uiState.recordDatePickerOpen = false;
+    uiState.recordConfirmDelete = false;
     if (route.startsWith("/calibration/")) {
       uiState.calStep = 1;
       uiState.calOffset = { x: 0.0, y: 0.0, z: 0.0 };
@@ -392,7 +597,9 @@ function createRobotClientUI(host, actions) {
   }
 
   function formatHeaderClock(date = new Date()) {
-    const days = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
+    const days = uiState.lang === "en"
+      ? ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+      : ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
     const h = String(date.getHours()).padStart(2, "0");
     const mi = String(date.getMinutes()).padStart(2, "0");
     const s = String(date.getSeconds()).padStart(2, "0");
@@ -1015,7 +1222,7 @@ function createRobotClientUI(host, actions) {
     const tickCount = 80;
 
     svg.classList.toggle("is-running", statusKey === "running");
-    svg.setAttribute("aria-label", `执行进度 ${Math.round(displayVal)}/${total}`);
+    svg.setAttribute("aria-label", tText(`执行进度 ${Math.round(displayVal)}/${total}`));
 
     const rs0 = svg.querySelector("[data-rc-ring-s0]");
     const rs1 = svg.querySelector("[data-rc-ring-s1]");
@@ -1315,13 +1522,912 @@ function createRobotClientUI(host, actions) {
     `;
   }
 
+  let lastDrawerSig = "";
+  let weighingSampleTimer = 0;
+  let weighingConnectTimer = 0;
+  let maintRefreshTimer = 0;
+
+  function formatHmsClock(date = new Date()) {
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  }
+
+  function trimNum(v, decimals = 4) {
+    if (!Number.isFinite(v)) return "—";
+    return String(Number(v.toFixed(decimals)));
+  }
+
+  function parseFiniteInput(str) {
+    if (typeof str !== "string") return null;
+    const t = str.trim();
+    if (!t) return null;
+    const n = Number(t);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  function appendP96Log(level, msg) {
+    const p96 = uiState.maint.p96;
+    p96.logs.push({ ts: formatHmsClock(), level, msg });
+    if (p96.logs.length > 120) p96.logs.shift();
+  }
+
+  function validateP96Parameters() {
+    const p96 = uiState.maint.p96;
+    const errors = {};
+    const parsed = {};
+    const keys = [
+      "xMin",
+      "xMax",
+      "xInitial",
+      "yInitial",
+      "zInitial",
+      "gripperAvoidanceX",
+      "trashOffsetX",
+      "trashOffsetY",
+      "trashOffsetZ",
+    ];
+    for (const k of keys) {
+      const v = parseFiniteInput(p96.paramsDraft[k]);
+      if (v === null) errors[k] = "请输入符合所示范围的有效数值";
+      else parsed[k] = v;
+    }
+    if (parsed.xMin != null && parsed.xMax != null) {
+      if (parsed.xMin >= parsed.xMax) {
+        errors.xMin = "X 最小限位必须小于最大限位。";
+        errors.xMax = "X 最小限位必须小于最大限位。";
+      } else {
+        for (const k of ["xInitial", "gripperAvoidanceX"]) {
+          if (parsed[k] != null && (parsed[k] < parsed.xMin || parsed[k] > parsed.xMax)) {
+            errors[k] = `当前 ${p96.paramsDraft[k]} mm，必须在 [${parsed.xMin}, ${parsed.xMax}] mm 内。`;
+          }
+        }
+      }
+    }
+    const yAxis = p96.axes.find((a) => a.id === "y");
+    const zAxis = p96.axes.find((a) => a.id === "z");
+    if (parsed.yInitial != null && yAxis && (parsed.yInitial < yAxis.min || parsed.yInitial > yAxis.max)) {
+      errors.yInitial = `当前 ${p96.paramsDraft.yInitial} mm，必须在 [${yAxis.min}, ${yAxis.max}] mm 内。`;
+    }
+    if (parsed.zInitial != null && zAxis && (parsed.zInitial < zAxis.min || parsed.zInitial > zAxis.max)) {
+      errors.zInitial = `当前 ${p96.paramsDraft.zInitial} mm，必须在 [${zAxis.min}, ${zAxis.max}] mm 内。`;
+    }
+
+    const posDirty = keys.some((k) => {
+      const v = parseFiniteInput(p96.paramsDraft[k]);
+      return v === null || Math.abs(v - p96.paramsBaseline[k]) > 1e-9;
+    });
+
+    // Pickup depth (05)
+    const pickupBase = parseFiniteInput(p96.pickupBaseDraft);
+    const pickupBaseValid = pickupBase !== null && pickupBase > 0 && pickupBase <= p96.pickupBaseMax;
+    const pickupBaseDirty = pickupBase === null || Math.abs(pickupBase - p96.pickupBaseBaseline) > 1e-9;
+
+    // Pickup speeds (06)
+    const firstSpeed = parseFiniteInput(p96.pickupFirstDraft);
+    const secondSpeed = parseFiniteInput(p96.pickupSecondDraft);
+    const liftSpeed = parseFiniteInput(p96.pickupLiftDraft);
+    const firstSpeedValid = firstSpeed !== null && firstSpeed > 0 && firstSpeed <= p96.pickupMaxSpeed;
+    const secondSpeedValid = secondSpeed !== null && secondSpeed > 0 && (firstSpeed === null ? secondSpeed <= p96.pickupMaxSpeed : secondSpeed <= firstSpeed);
+    const liftSpeedValid = liftSpeed !== null && liftSpeed > 0 && liftSpeed <= p96.pickupMaxSpeed;
+    const pickupSpeedDirty =
+      firstSpeed === null || Math.abs(firstSpeed - p96.pickupFirstBaseline) > 1e-9 ||
+      secondSpeed === null || Math.abs(secondSpeed - p96.pickupSecondBaseline) > 1e-9 ||
+      liftSpeed === null || Math.abs(liftSpeed - p96.pickupLiftBaseline) > 1e-9;
+
+    // Liquid Z speeds (07 & 08)
+    const lzKeys = Object.keys(p96.liquidZBaseline);
+    const lzParsed = {};
+    let lzValid = true;
+    for (const k of lzKeys) {
+      const v = parseFiniteInput(p96.liquidZDraft[k]);
+      if (v === null || v <= 0 || v > p96.liquidZMaxSpeed) lzValid = false;
+      else lzParsed[k] = v;
+    }
+    if (lzValid) {
+      for (const grp of ["aspirate", "dispense"]) {
+        if (lzParsed[`${grp}.descentWork`] > lzParsed[`${grp}.descentFast`] || lzParsed[`${grp}.liftWork`] > lzParsed[`${grp}.liftFast`]) {
+          lzValid = false;
+        }
+      }
+    }
+    const lzDirty = lzKeys.some((k) => {
+      const v = parseFiniteInput(p96.liquidZDraft[k]);
+      return v === null || Math.abs(v - p96.liquidZBaseline[k]) > 1e-9;
+    });
+
+    // Eject speed (09)
+    const ejectSpeed = parseFiniteInput(p96.ejectSpeedDraft);
+    const ejectValid = ejectSpeed !== null && ejectSpeed > p96.ejectSpeedMin && ejectSpeed <= p96.ejectSpeedMax;
+    const ejectDirty = ejectSpeed === null || Math.abs(ejectSpeed - p96.ejectSpeedBaseline) > 1e-9;
+
+    // XY work speed (10)
+    const xyX = parseFiniteInput(p96.xySpeedDraft.x);
+    const xyY = parseFiniteInput(p96.xySpeedDraft.y);
+    const xyValid =
+      xyX !== null && xyX > p96.xySpeedMin && xyX <= p96.xySpeedMax &&
+      xyY !== null && xyY > p96.xySpeedMin && xyY <= p96.xySpeedMax;
+    const xyDirty =
+      xyX === null || Math.abs(xyX - p96.xySpeedBaseline.x) > 1e-9 ||
+      xyY === null || Math.abs(xyY - p96.xySpeedBaseline.y) > 1e-9;
+
+    const anyDirty = posDirty || pickupBaseDirty || pickupSpeedDirty || lzDirty || ejectDirty || xyDirty;
+    const allValid =
+      Object.keys(errors).length === 0 &&
+      pickupBaseValid &&
+      firstSpeedValid &&
+      secondSpeedValid &&
+      liftSpeedValid &&
+      lzValid &&
+      ejectValid &&
+      xyValid;
+
+    return {
+      errors,
+      parsed,
+      posDirty,
+      pickupBase,
+      pickupBaseValid,
+      pickupBaseDirty,
+      firstSpeed,
+      secondSpeed,
+      liftSpeed,
+      firstSpeedValid,
+      secondSpeedValid,
+      liftSpeedValid,
+      pickupSpeedDirty,
+      lzParsed,
+      lzValid,
+      lzDirty,
+      ejectSpeed,
+      ejectValid,
+      ejectDirty,
+      xyX,
+      xyY,
+      xyValid,
+      xyDirty,
+      anyDirty,
+      canSave: anyDirty && allValid,
+    };
+  }
+
+  function triggerTextFileDownload(fileName, text, mime = "text/plain;charset=utf-8") {
+    try {
+      const blob = new Blob([text], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function renderMaintConfirmDialog() {
+    const dlg = uiState.maint.confirmDialog;
+    if (!dlg) return "";
+    return `
+      <div class="rc-maint-dialog-backdrop" data-rc-maint-action="confirm-cancel">
+        <div class="rc-maint-dialog" role="alertdialog" aria-modal="true" aria-label="${escapeHtml(dlg.title)}" data-rc-stop="1">
+          <div class="rc-maint-dialog-head">
+            <span class="rc-maint-dialog-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            </span>
+            <h4>${escapeHtml(dlg.title)}</h4>
+          </div>
+          ${dlg.description ? `<p class="rc-maint-dialog-body">${escapeHtml(dlg.description)}</p>` : ""}
+          <div class="rc-maint-dialog-foot">
+            <button type="button" class="rc-alab-btn" data-rc-maint-action="confirm-cancel">${escapeHtml(dlg.cancelLabel || "取消")}</button>
+            <button type="button" class="rc-maint-btn-primary" data-rc-maint-action="confirm-ok">${escapeHtml(dlg.confirmLabel || "确认")}</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderP96MaintenanceDrawer() {
+    const p96 = uiState.maint.p96;
+    if (!p96.syncedAt) p96.syncedAt = formatHmsClock();
+    const closeSvg = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`;
+    const refreshSvg = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>`;
+    const restoreSvg = `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>`;
+    const trashSvg = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>`;
+    const chevronSvg = p96.logsExpanded
+      ? `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>`
+      : `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>`;
+    const emptyInboxSvg = `<svg viewBox="0 0 64 48" width="64" height="48" fill="none" aria-hidden="true"><rect x="14" y="14" width="36" height="24" rx="4" fill="currentColor" opacity="0.14" stroke="currentColor" stroke-width="1.5" opacity="0.35"/><path d="M14 28h11l3 4h8l3-4h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity="0.5"/><line x1="22" y1="9" x2="42" y2="9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity="0.28"/></svg>`;
+
+    let mainTabHtml = "";
+    if (p96.tab === 0) {
+      const rowsHtml = p96.axes
+        .map((ax) => {
+          const dispVal = parseFiniteInput(ax.value);
+          const dispInvalid = dispVal === null || (ax.mode === "relative" && dispVal <= 0);
+          const spdVal = parseFiniteInput(ax.speed);
+          const spdInvalid = !ax.backendDefault && (spdVal === null || spdVal <= 0);
+          const absHint = `${ax.id === "p" ? ax.min.toFixed(1) : ax.min} – ${ax.id === "p" ? ax.max.toFixed(1) : ax.max}`;
+          const relHint = `最小值 ${ax.resolution} ${ax.unit}`;
+          const hintText = ax.mode === "absolute" ? absHint : relHint;
+          const canMove = !dispInvalid && !spdInvalid;
+          return `
+            <div class="rc-p96-tr" data-rc-p96-row="${ax.id}">
+              <div class="rc-p96-td is-axis"><span class="rc-p96-badge is-square">${ax.id.toUpperCase()}</span></div>
+              <div class="rc-p96-td is-pos">
+                <div class="rc-p96-pos-val"><b>${ax.position.toFixed(2)}</b><span>${escapeHtml(ax.unit)}</span></div>
+                <small class="rc-p96-sub">${ax.homed ? "已复位" : "未复位"}</small>
+              </div>
+              <div class="rc-p96-td is-mode">
+                <div class="rc-alab-segments rc-p96-seg">
+                  <button type="button" class="${ax.mode === "relative" ? "is-selected" : ""}" data-rc-p96-mode="${ax.id}:relative">相对</button>
+                  <button type="button" class="${ax.mode === "absolute" ? "is-selected" : ""}" data-rc-p96-mode="${ax.id}:absolute">绝对</button>
+                </div>
+              </div>
+              <div class="rc-p96-td is-disp">
+                <div class="rc-p96-num-box${dispInvalid ? " is-error" : ""}">
+                  <input type="text" inputmode="decimal" value="${escapeHtml(ax.value)}" data-rc-p96-axis-val="${ax.id}" aria-label="${ax.id.toUpperCase()} 轴步距或目标" />
+                  <i>${escapeHtml(ax.unit)}</i>
+                </div>
+                <small class="rc-p96-feedback${dispInvalid ? " is-error" : ""}" data-rc-p96-disp-fb="${ax.id}">${dispInvalid ? "请输入有效数字" : escapeHtml(hintText)}</small>
+              </div>
+              <div class="rc-p96-td is-speed">
+                <div class="rc-p96-speed-wrap">
+                  <div class="rc-p96-num-box${spdInvalid ? " is-error" : ""}" title="${ax.minSpeed}–${ax.maxSpeed} ${ax.speedUnit}">
+                    <input type="text" inputmode="decimal" value="${escapeHtml(ax.speed)}" data-rc-p96-axis-spd="${ax.id}" aria-label="${ax.id.toUpperCase()} 轴速度" />
+                    <i>${escapeHtml(ax.speedUnit)}</i>
+                  </div>
+                  <button type="button" class="rc-p96-icon-btn" title="后端默认" aria-label="恢复后端默认速度" data-rc-p96-spd-default="${ax.id}">${refreshSvg}</button>
+                </div>
+                <small class="rc-p96-feedback is-error" data-rc-p96-spd-fb="${ax.id}">${spdInvalid ? "请输入有效数字" : ""}</small>
+              </div>
+              <div class="rc-p96-td is-ctrl">
+                ${
+                  ax.mode === "absolute"
+                    ? `<button type="button" class="rc-maint-btn-primary rc-p96-ctrl-btn" data-rc-p96-move="${ax.id}:abs"${canMove ? "" : " disabled"}>移动</button>`
+                    : `<button type="button" class="rc-maint-btn-primary rc-p96-ctrl-btn is-dir" data-rc-p96-move="${ax.id}:-1"${canMove ? "" : " disabled"}>−</button>
+                       <button type="button" class="rc-maint-btn-primary rc-p96-ctrl-btn is-dir" data-rc-p96-move="${ax.id}:1"${canMove ? "" : " disabled"}>+</button>`
+                }
+                <button type="button" class="rc-maint-btn-outline rc-p96-ctrl-btn" data-rc-p96-reset="${ax.id}">复位</button>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+
+      mainTabHtml = `
+        <div class="rc-p96-surface rc-p96-axes-card">
+          <div class="rc-p96-card-head">
+            <h4>轴运动控制</h4>
+            <div class="rc-p96-head-actions">
+              <button type="button" class="rc-maint-btn-outline" data-rc-p96-reset="all">
+                ${svgIcon("ic_tab_reset.svg", "rc-svg-sm")}
+                <span>全部复位</span>
+              </button>
+              <button type="button" class="rc-maint-btn-danger" data-rc-maint-action="p96-stop-all">全部停止</button>
+            </div>
+          </div>
+          <div class="rc-p96-safe-hint">
+            <span>X/Y 操作前，请确认 Z 轴已回零并位于安全高度 ${p96.safeZ} mm。</span>
+            ${p96.needsReset ? `<strong class="rc-p96-warn-tag">参数已保存，移动前请全部复位</strong>` : ""}
+          </div>
+          <div class="rc-p96-table-wrap" data-rc-scroll-key="p96-axes-scroll">
+            <div class="rc-p96-table">
+              <div class="rc-p96-tr is-head">
+                <div class="rc-p96-td is-axis">轴</div>
+                <div class="rc-p96-td is-pos">当前位置</div>
+                <div class="rc-p96-td is-mode">运动方式</div>
+                <div class="rc-p96-td is-disp">步距 / 目标</div>
+                <div class="rc-p96-td is-speed">速度</div>
+                <div class="rc-p96-td is-ctrl">运动控制</div>
+              </div>
+              ${rowsHtml}
+            </div>
+          </div>
+        </div>
+      `;
+    } else {
+      const v = validateP96Parameters();
+      const posGroups = [
+        {
+          num: "01",
+          title: "移液器极限位点参数",
+          items: [
+            { key: "xMin", label: "X 轴最小限位", desc: "移液器 X 轴左限位坐标，向右+" },
+            { key: "xMax", label: "X 轴最大限位", desc: "移液器 X 轴右限位坐标，向右+" },
+          ],
+        },
+        {
+          num: "02",
+          title: "移液器初始位点参数",
+          items: [
+            { key: "xInitial", label: "X 轴初始位点", desc: "移液器复位完成后 X 轴坐标，向右+" },
+            { key: "yInitial", label: "Y 轴初始位点", desc: "移液器复位完成后 Y 轴坐标，向外+" },
+            { key: "zInitial", label: "Z 轴初始位点", desc: "初始化完成后 Z 轴停靠坐标，向下+" },
+          ],
+        },
+        {
+          num: "03",
+          title: "移液器避让夹爪位点",
+          items: [
+            { key: "gripperAvoidanceX", label: "X 轴避让位点", desc: "夹爪在 Lane1 和 Stack1 工作时移液器的避让位点，向右+" },
+          ],
+        },
+        {
+          num: "04",
+          title: "移液器在垃圾桶基准位点偏移距离",
+          items: [
+            { key: "trashOffsetX", label: "X 轴偏移位点", desc: "垃圾桶基准坐标对应的 X 轴偏移距离，向右+" },
+            { key: "trashOffsetY", label: "Y 轴偏移位点", desc: "垃圾桶基准坐标对应的 Y 轴偏移距离，向外+" },
+            { key: "trashOffsetZ", label: "Z 轴偏移位点", desc: "垃圾桶基准坐标对应的 Z 轴偏移量，向下+" },
+          ],
+        },
+      ];
+
+      const totalWorkItems = 9 + 1 + 3 + 8 + 1 + 2;
+      const pickupRows = [
+        { id: "single", label: "单支", ot: p96.pickupOvertravel.single },
+        { id: "eight-multiple", label: "8N", ot: p96.pickupOvertravel["eight-multiple"] },
+        { id: "twelve-multiple", label: "12N", ot: p96.pickupOvertravel["twelve-multiple"] },
+        { id: "full", label: "整板", ot: p96.pickupOvertravel.full },
+      ];
+      const lzFields = [
+        { k: "descentFast", label: "下降快速段" },
+        { k: "descentWork", label: "下降工作段" },
+        { k: "liftWork", label: "抬起离液段" },
+        { k: "liftFast", label: "抬起快速段" },
+      ];
+
+      const renderLiquidGroup = (num, title, prefix) => `
+        <div class="rc-p96-param-divider"></div>
+        <div class="rc-p96-param-group-head">
+          <span class="rc-p96-badge is-square">${num}</span>
+          <h5>${title}</h5>
+        </div>
+        <p class="rc-p96-param-note">单位 mm/s。保存后下次动作生效，无需重启。</p>
+        <p class="rc-p96-param-note">速度上限：${p96.liquidZMaxSpeed} mm/s · 切换距离：${p96.liquidZApproachMm} mm</p>
+        <p class="rc-p96-param-note">${p96.liquidZSource === "saved" ? "当前使用已保存的独立速度。" : "当前沿用共享速度；保存后使用独立设置。"}</p>
+        <div class="rc-p96-param-rows">
+          ${lzFields
+            .map((f) => {
+              const fullKey = `${prefix}.${f.k}`;
+              const defVal = p96.liquidZDefaults[fullKey];
+              return `
+                <div class="rc-p96-form-row">
+                  <div class="rc-p96-form-meta">
+                    <label>${f.label} <em class="rc-req">*</em></label>
+                    <small>源配置默认值：${defVal} mm/s</small>
+                  </div>
+                  <div class="rc-p96-form-ctrl">
+                    <div class="rc-p96-num-box">
+                      <input type="text" inputmode="decimal" value="${escapeHtml(p96.liquidZDraft[fullKey])}" data-rc-p96-lz="${fullKey}" />
+                      <i>mm/s</i>
+                    </div>
+                  </div>
+                </div>
+              `;
+            })
+            .join("")}
+          <p class="rc-p96-inline-err" data-rc-p96-lz-err="${prefix}"${v.lzValid ? " hidden" : ""}>每个方向须满足：0 &lt; 工作速度 ≤ 快速速度 ≤ 设备上限。</p>
+        </div>
+      `;
+
+      mainTabHtml = `
+        <div class="rc-p96-params-view">
+          <div class="rc-p96-toolbar">
+            <div class="rc-p96-toolbar-left">
+              <span class="rc-p96-sync-dot"></span>
+              <span class="rc-p96-sync-text">同步于 ${escapeHtml(p96.syncedAt)}</span>
+              <span class="rc-p96-vrule"></span>
+              <span class="rc-p96-req-note"><em class="rc-req">*</em> 为设备必调参数</span>
+            </div>
+            <div class="rc-p96-toolbar-right">
+              <button type="button" class="rc-alab-btn" data-rc-maint-action="p96-refresh-params">${refreshSvg}<span>获取参数</span></button>
+              <button type="button" class="rc-maint-btn-primary" data-rc-maint-action="p96-save-params"${v.canSave ? "" : " disabled"}>保存修改</button>
+            </div>
+          </div>
+
+          <div class="rc-p96-cat-grid">
+            <section class="rc-p96-surface rc-p96-cat-card">
+              <div class="rc-p96-card-head">
+                <h4>移液器工作位点参数</h4>
+                <span class="rc-p96-pill-count">${totalWorkItems} 项</span>
+              </div>
+              <div class="rc-p96-cat-scroll" data-rc-scroll-key="p96-params-scroll">
+                ${posGroups
+                  .map(
+                    (g, gi) => `
+                  ${gi > 0 ? '<div class="rc-p96-param-divider"></div>' : ""}
+                  <div class="rc-p96-param-group-head">
+                    <span class="rc-p96-badge is-square">${g.num}</span>
+                    <h5>${g.title}</h5>
+                    <span class="rc-p96-group-cnt">${g.items.length} 项</span>
+                  </div>
+                  <div class="rc-p96-param-rows is-indented">
+                    ${g.items
+                      .map((it) => {
+                        const err = v.errors[it.key] || "";
+                        return `
+                          <div class="rc-p96-form-row">
+                            <div class="rc-p96-form-meta">
+                              <label>${it.label} <em class="rc-req">*</em></label>
+                              <small>${it.desc}</small>
+                            </div>
+                            <div class="rc-p96-form-ctrl">
+                              <div class="rc-p96-num-box${err ? " is-error" : ""}">
+                                <input type="text" inputmode="decimal" value="${escapeHtml(p96.paramsDraft[it.key])}" data-rc-p96-param="${it.key}" />
+                                <i>mm</i>
+                              </div>
+                              <small class="rc-p96-feedback is-error" data-rc-p96-param-err="${it.key}">${escapeHtml(err)}</small>
+                            </div>
+                          </div>
+                        `;
+                      })
+                      .join("")}
+                  </div>
+                `,
+                  )
+                  .join("")}
+
+                <div class="rc-p96-param-divider"></div>
+                <div class="rc-p96-param-group-head">
+                  <span class="rc-p96-badge is-square">05</span>
+                  <h5>扎吸头深度</h5>
+                  <span class="rc-p96-group-cnt">1 项</span>
+                </div>
+                <p class="rc-p96-param-note">所有吸头共用；保存后用于下次扎头，无需复位。总深度 = 基础深度 + 过扎量。</p>
+                <div class="rc-p96-param-rows">
+                  <div class="rc-p96-form-row">
+                    <div class="rc-p96-form-meta">
+                      <label>扎吸头基础深度 <em class="rc-req">*</em></label>
+                      <small>源配置默认值：${trimNum(p96.pickupBaseDefault)} mm</small>
+                    </div>
+                    <div class="rc-p96-form-ctrl">
+                      <div class="rc-p96-ctrl-with-btn">
+                        <div class="rc-p96-num-box${v.pickupBaseValid ? "" : " is-error"}">
+                          <input type="text" inputmode="decimal" value="${escapeHtml(p96.pickupBaseDraft)}" data-rc-p96-pickup="base" />
+                          <i>mm</i>
+                        </div>
+                        <button type="button" class="rc-p96-restore-btn" title="填入默认值" aria-label="填入默认值" data-rc-maint-action="p96-restore-pickup-depth">${restoreSvg}</button>
+                      </div>
+                      <small class="rc-p96-feedback is-error" data-rc-p96-pickup-err="base">${v.pickupBaseValid ? "" : `请输入大于 0 且不超过 ${p96.pickupBaseMax} mm 的数值；此上限仅用于行程校验，不是安全试扎深度。`}</small>
+                    </div>
+                  </div>
+                </div>
+                <div class="rc-p96-mini-table">
+                  <div class="rc-p96-mini-tr is-head"><span>装头排列</span><span>过扎量 (mm)</span><span>总深度 (mm)</span></div>
+                  ${pickupRows
+                    .map((r) => {
+                      const tot = v.pickupBaseValid ? trimNum(v.pickupBase + r.ot) : "—";
+                      return `<div class="rc-p96-mini-tr"><span>${r.label}</span><span class="is-muted">${trimNum(r.ot)}</span><strong data-rc-p96-total="${r.id}">${tot}</strong></div>`;
+                    })
+                    .join("")}
+                </div>
+
+                <div class="rc-p96-param-divider"></div>
+                <div class="rc-p96-param-group-head">
+                  <span class="rc-p96-badge is-square">06</span>
+                  <h5>扎吸头速度</h5>
+                  <span class="rc-p96-group-cnt">3 项</span>
+                  <button type="button" class="rc-p96-restore-btn" title="填入默认速度" aria-label="填入默认速度" data-rc-maint-action="p96-restore-pickup-speed">${restoreSvg}</button>
+                </div>
+                <p class="rc-p96-param-note">单位 mm/s。保存后下次动作生效，无需重启。</p>
+                <p class="rc-p96-param-note">速度上限：${p96.pickupMaxSpeed} mm/s · 切换距离：${p96.pickupApproachMm} mm</p>
+                <div class="rc-p96-param-rows">
+                  <div class="rc-p96-form-row">
+                    <div class="rc-p96-form-meta">
+                      <label>一段速度（快速接近） <em class="rc-req">*</em></label>
+                      <small>源配置默认值：${p96.pickupFirstDefault} mm/s</small>
+                    </div>
+                    <div class="rc-p96-form-ctrl">
+                      <div class="rc-p96-num-box${v.firstSpeedValid ? "" : " is-error"}">
+                        <input type="text" inputmode="decimal" value="${escapeHtml(p96.pickupFirstDraft)}" data-rc-p96-pickup="first" />
+                        <i>mm/s</i>
+                      </div>
+                      <small class="rc-p96-feedback is-error" data-rc-p96-pickup-err="first">${v.firstSpeedValid ? "" : `请输入大于 0 且不超过 ${p96.pickupMaxSpeed} mm/s 的速度。`}</small>
+                    </div>
+                  </div>
+                  <div class="rc-p96-form-row">
+                    <div class="rc-p96-form-meta">
+                      <label>二段速度（接触压入） <em class="rc-req">*</em></label>
+                      <small>源配置默认值：${p96.pickupSecondDefault} mm/s</small>
+                    </div>
+                    <div class="rc-p96-form-ctrl">
+                      <div class="rc-p96-num-box${v.secondSpeedValid ? "" : " is-error"}">
+                        <input type="text" inputmode="decimal" value="${escapeHtml(p96.pickupSecondDraft)}" data-rc-p96-pickup="second" />
+                        <i>mm/s</i>
+                      </div>
+                      <small class="rc-p96-feedback is-error" data-rc-p96-pickup-err="second">${v.secondSpeedValid ? "" : "请输入大于 0 且不超过一段速度的数值。"}</small>
+                    </div>
+                  </div>
+                  <div class="rc-p96-form-row">
+                    <div class="rc-p96-form-meta">
+                      <label>扎头抬升速度 <em class="rc-req">*</em></label>
+                      <small>源配置默认值：${p96.pickupLiftDefault} mm/s</small>
+                    </div>
+                    <div class="rc-p96-form-ctrl">
+                      <div class="rc-p96-num-box${v.liftSpeedValid ? "" : " is-error"}">
+                        <input type="text" inputmode="decimal" value="${escapeHtml(p96.pickupLiftDraft)}" data-rc-p96-pickup="lift" />
+                        <i>mm/s</i>
+                      </div>
+                      <small class="rc-p96-feedback is-error" data-rc-p96-pickup-err="lift">${v.liftSpeedValid ? "" : `请输入大于 0 且不超过 ${p96.pickupMaxSpeed} mm/s 的速度。`}</small>
+                    </div>
+                  </div>
+                </div>
+
+                ${renderLiquidGroup("07", "吸液 Z 速度", "aspirate")}
+                ${renderLiquidGroup("08", "排液 Z 速度", "dispense")}
+
+                <div class="rc-p96-param-divider"></div>
+                <div class="rc-p96-param-group-head">
+                  <span class="rc-p96-badge is-square">09</span>
+                  <h5>退头速度</h5>
+                </div>
+                <p class="rc-p96-param-note">用于 E 轴顶出、回程及未指定速度的维护移动。</p>
+                <div class="rc-p96-param-rows">
+                  <div class="rc-p96-form-row">
+                    <div class="rc-p96-form-meta">
+                      <label>退头速度 <em class="rc-req">*</em></label>
+                      <small>${p96.ejectSpeedMin}–${p96.ejectSpeedMax} mm/s</small>
+                    </div>
+                    <div class="rc-p96-form-ctrl">
+                      <div class="rc-p96-num-box${v.ejectValid ? "" : " is-error"}">
+                        <input type="text" inputmode="decimal" value="${escapeHtml(p96.ejectSpeedDraft)}" data-rc-p96-work="eject" />
+                        <i>mm/s</i>
+                      </div>
+                      <small class="rc-p96-feedback is-error" data-rc-p96-work-err="eject">${v.ejectValid ? "" : "请输入范围内的有效数值。"}</small>
+                    </div>
+                  </div>
+                  <p class="rc-p96-param-note">已保存 / 运行时默认: ${p96.ejectSpeedBaseline} / ${p96.ejectSpeedBaseline} mm/s</p>
+                  ${p96.ejectSpeedSaved ? `<p class="rc-p96-saved-note">已保存，下次相关移动生效。</p>` : ""}
+                </div>
+
+                <div class="rc-p96-param-divider"></div>
+                <div class="rc-p96-param-group-head">
+                  <span class="rc-p96-badge is-square">10</span>
+                  <h5>XY 默认工作速度</h5>
+                </div>
+                <p class="rc-p96-param-note">单次指定速度优先；短距离可能按分段降速。</p>
+                <div class="rc-p96-param-rows">
+                  ${["x", "y"]
+                    .map((axKey) => `
+                    <div class="rc-p96-form-row">
+                      <div class="rc-p96-form-meta">
+                        <label>${axKey.toUpperCase()} <em class="rc-req">*</em></label>
+                        <small>${p96.xySpeedMin}–${p96.xySpeedMax} mm/s</small>
+                      </div>
+                      <div class="rc-p96-form-ctrl">
+                        <div class="rc-p96-num-box${v.xyValid ? "" : " is-error"}">
+                          <input type="text" inputmode="decimal" value="${escapeHtml(p96.xySpeedDraft[axKey])}" data-rc-p96-work="${axKey}" />
+                          <i>mm/s</i>
+                        </div>
+                      </div>
+                    </div>
+                    <p class="rc-p96-param-note">已保存 / 运行时默认: ${p96.xySpeedBaseline[axKey]} / ${p96.xySpeedBaseline[axKey]} mm/s</p>
+                  `)
+                    .join("")}
+                  <p class="rc-p96-inline-err" data-rc-p96-work-err="xy"${v.xyValid ? " hidden" : ""}>请输入范围内的有效数值。</p>
+                  <button type="button" class="rc-p96-segments-toggle" data-rc-maint-action="p96-toggle-xy-segments">
+                    <span>短距离分段（只读）</span>
+                    <span>${p96.xySegmentsOpen ? "▾" : "▸"}</span>
+                  </button>
+                  ${
+                    p96.xySegmentsOpen
+                      ? `<div class="rc-p96-segments-list">${p96.xySegments.map((sg) => `<div>${sg.axis}: &lt; ${sg.belowMm} mm → ≤ ${sg.speed} mm/s</div>`).join("")}</div>`
+                      : ""
+                  }
+                  ${p96.xySpeedSaved ? `<p class="rc-p96-saved-note">已保存，下次相关移动生效。</p>` : ""}
+                </div>
+              </div>
+            </section>
+
+            <section class="rc-p96-surface rc-p96-cat-card">
+              <div class="rc-p96-card-head">
+                <h4>业务参数</h4>
+                <span class="rc-p96-pill-count">0 项</span>
+              </div>
+              <div class="rc-p96-empty-box">
+                ${emptyInboxSvg}
+                <span>暂无参数</span>
+              </div>
+            </section>
+          </div>
+        </div>
+      `;
+    }
+
+    const filteredLogs = p96.logKind === "err" ? p96.logs.filter((l) => l.level === "ERROR" || l.level === "WARN") : p96.logs;
+    const visibleLogFiles = p96.logKind === "err" ? p96.logFiles.filter((f) => f.kind === "err") : p96.logFiles;
+
+    return `
+      <aside class="rc-alab-drawer is-full rc-maint-drawer" role="dialog" aria-label="P96 移液器调试">
+        <div class="rc-maint-drawer-head">
+          <button type="button" class="rc-maint-drawer-close" data-rc-maint-action="close-drawer" aria-label="关闭">${closeSvg}</button>
+          <h3>P96 移液器调试</h3>
+        </div>
+        <div class="rc-p96-tabs">
+          <button type="button" class="rc-p96-tab${p96.tab === 0 ? " is-active" : ""}" data-rc-p96-tab="0">移液器轴调试</button>
+          <button type="button" class="rc-p96-tab${p96.tab === 1 ? " is-active" : ""}" data-rc-p96-tab="1">移液器参数设置</button>
+        </div>
+        <div class="rc-p96-body" data-rc-scroll-key="p96-body-scroll">
+          <div class="rc-p96-work-area">${mainTabHtml}</div>
+          <div class="rc-p96-surface rc-p96-log-accordion${p96.logsExpanded ? " is-open" : ""}">
+            <div class="rc-p96-log-bar" data-rc-maint-action="p96-toggle-logs">
+              <div class="rc-p96-log-bar-left">
+                <strong>操作记录</strong>
+                <span class="rc-p96-log-count">${filteredLogs.length}</span>
+              </div>
+              <div class="rc-p96-log-bar-right">
+                <button type="button" class="rc-p96-clear-btn" title="清空展示" aria-label="清空展示" data-rc-stop="1" data-rc-maint-action="p96-clear-logs">${trashSvg}</button>
+                <span class="rc-p96-log-chev">${chevronSvg}</span>
+              </div>
+            </div>
+            ${
+              p96.logsExpanded
+                ? `
+              <div class="rc-p96-log-panel">
+                <div class="rc-p96-log-side">
+                  <div class="rc-alab-segments rc-p96-log-seg">
+                    <button type="button" class="${p96.logKind === "all" ? "is-selected" : ""}" data-rc-p96-log-kind="all">all</button>
+                    <button type="button" class="${p96.logKind === "err" ? "is-selected" : ""}" data-rc-p96-log-kind="err">err</button>
+                  </div>
+                  <div class="rc-p96-log-files">
+                    ${visibleLogFiles
+                      .map(
+                        (f) => `<button type="button" class="${p96.selectedLogFile === f.fileName ? "rc-maint-btn-primary" : "rc-maint-btn-outline"} rc-p96-log-file-btn" data-rc-p96-log-file="${escapeHtml(f.fileName)}">${escapeHtml(f.fileName)}</button>`,
+                      )
+                      .join("")}
+                  </div>
+                </div>
+                <div class="rc-p96-log-viewer">
+                  <div class="rc-p96-log-viewer-head">
+                    <span>${escapeHtml(p96.selectedLogFile || "—")}${p96.downloadStatus ? ` · ${escapeHtml(p96.downloadStatus)}` : ""}</span>
+                    <div class="rc-p96-log-viewer-acts">
+                      <button type="button" class="rc-alab-btn rc-p96-xs-btn" data-rc-maint-action="p96-refresh-logs">刷新</button>
+                      <button type="button" class="rc-alab-btn rc-p96-xs-btn" data-rc-maint-action="p96-download-logs">下载</button>
+                    </div>
+                  </div>
+                  <div class="rc-p96-log-lines">
+                    ${
+                      filteredLogs.length
+                        ? filteredLogs
+                            .map(
+                              (l) => `<div class="rc-p96-log-line is-${l.level.toLowerCase()}"><span>[${l.ts}]</span><b>${l.level}</b><em>${escapeHtml(l.msg)}</em></div>`,
+                            )
+                            .join("")
+                        : `<div class="rc-p96-log-empty">暂无操作记录</div>`
+                    }
+                  </div>
+                </div>
+              </div>
+            `
+                : ""
+            }
+          </div>
+        </div>
+        ${renderMaintConfirmDialog()}
+      </aside>
+    `;
+  }
+
+  function renderWeighingMaintenanceDrawer() {
+    const w = uiState.maint.weighing;
+    const closeSvg = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`;
+    const brandName = (b) => (b === "mettlerToledo" ? "梅特勒托利多" : b === "sartorius" ? "赛多利斯" : "未识别");
+    const isBusy = w.connection === "connecting" || w.connection === "reconnecting";
+    const isConnected = w.connection === "connected";
+    const canSelectBrand = !isBusy && w.connection === "disabled" && !w.sampling;
+    const canConnect = !isBusy && w.connection === "disabled" && !w.sampling;
+    const canDisconnect = !isBusy && w.connection !== "disabled" && !w.sampling;
+    const canReconnect = !isBusy && !w.sampling;
+    const canControl = isConnected && w.detectedBrand != null && !w.sampling && w.controlNotice !== "pending";
+    const canSample = isConnected && !w.sampling && w.controlNotice !== "pending";
+    const showZeroOnly = (w.detectedBrand || w.selectedBrand) !== "sartorius";
+
+    const connLabel =
+      w.connection === "connected"
+        ? "已连接"
+        : w.connection === "connecting"
+          ? "连接中"
+          : w.connection === "reconnecting"
+            ? "重连中"
+            : w.connection === "error"
+              ? "错误"
+              : "关";
+    const connTone =
+      w.connection === "connected"
+        ? "is-green"
+        : w.connection === "connecting" || w.connection === "reconnecting"
+          ? "is-orange"
+          : w.connection === "error"
+            ? "is-red"
+            : "is-muted";
+
+    const measLabel =
+      w.measurement === "stable"
+        ? "稳定"
+        : w.measurement === "unstable"
+          ? "等待天平稳定"
+          : w.measurement === "error"
+            ? "错误"
+            : "—";
+    const measTone =
+      w.measurement === "stable"
+        ? "is-green"
+        : w.measurement === "unstable"
+          ? "is-orange"
+          : w.measurement === "error"
+            ? "is-red"
+            : "is-muted";
+
+    const readingText = w.weightMg != null ? w.weightMg.toFixed(2) : "--";
+    const latestFile = w.exportFiles[0] || null;
+    const controlNoticeText =
+      w.controlNotice === "pending"
+        ? "等待设备确认"
+        : w.controlNotice === "success"
+          ? "设备已确认完成"
+          : w.controlNotice === "failed"
+            ? "操作失败"
+            : "";
+    const sampleNoticeText = w.sampling
+      ? "等待新的稳定读数"
+      : w.sampleCancelled
+        ? "已取消本次等待"
+        : w.sampleError
+          ? w.sampleError
+          : "";
+
+    return `
+      <aside class="rc-alab-drawer is-full rc-maint-drawer" role="dialog" aria-label="天平模块">
+        <div class="rc-maint-drawer-head">
+          <button type="button" class="rc-maint-drawer-close" data-rc-maint-action="close-drawer" aria-label="关闭">${closeSvg}</button>
+          <h3>天平模块</h3>
+        </div>
+        <div class="rc-weigh-body">
+          <div class="rc-weigh-top-bar">
+            <div class="rc-weigh-top-left">
+              <div class="rc-weigh-brand-field">
+                <label for="rcWeighBrandSelect">配置品牌</label>
+                <div class="rc-weigh-select-wrap${canSelectBrand ? "" : " is-blocked"}" data-rc-maint-action="${canSelectBrand ? "" : "weigh-brand-blocked"}">
+                  <select id="rcWeighBrandSelect" class="rc-weigh-select" data-rc-weigh-brand="1"${canSelectBrand ? "" : " disabled"}>
+                    <option value="mettlerToledo"${w.selectedBrand === "mettlerToledo" ? " selected" : ""}>梅特勒托利多</option>
+                    <option value="sartorius"${w.selectedBrand === "sartorius" ? " selected" : ""}>赛多利斯</option>
+                  </select>
+                </div>
+              </div>
+              <button type="button" class="rc-maint-btn-primary rc-weigh-btn" data-rc-maint-action="weigh-connect"${canConnect ? "" : " disabled"}>启动连接</button>
+              <button type="button" class="rc-maint-btn-outline rc-weigh-btn" data-rc-maint-action="weigh-disconnect"${canDisconnect ? "" : " disabled"}>关闭连接</button>
+              <button type="button" class="rc-maint-btn-outline rc-weigh-btn" data-rc-maint-action="weigh-reconnect"${canReconnect ? "" : " disabled"}>重新识别连接</button>
+            </div>
+            <span class="rc-p96-vrule is-tall"></span>
+            <div class="rc-weigh-fan">
+              <span>底板散热风扇</span>
+              <button type="button" class="rc-switch" data-rc-maint-action="weigh-fan-readonly" aria-label="底板散热风扇" aria-pressed="false"></button>
+            </div>
+          </div>
+
+          <div class="rc-weigh-mid-grid">
+            <section class="rc-weigh-card">
+              <div class="rc-weigh-card-head">
+                <h4>天平读数与状态</h4>
+                <span class="rc-p96-pill-count">目标 ${w.sampleRateHz} 次/秒</span>
+              </div>
+              <div class="rc-weigh-card-body">
+                <div class="rc-weigh-reading-box">
+                  <div class="rc-weigh-reading-col">
+                    <span class="rc-weigh-label">实际品牌 · ${brandName(w.detectedBrand)}</span>
+                    <div class="rc-weigh-big-val">
+                      <b class="rc-weigh-val-num">${readingText}</b>
+                      <span>mg</span>
+                    </div>
+                    ${w.sampledAt ? `<span class="rc-weigh-label rc-weigh-sample-time">采样时间 ${escapeHtml(w.sampledAt)}</span>` : ""}
+                    ${w.connection === "disabled" ? `<span class="rc-weigh-label rc-weigh-off-hint">未连接</span>` : ""}
+                  </div>
+                  <span class="rc-p96-vrule is-reading"></span>
+                  <div class="rc-weigh-status-col">
+                    <div class="rc-weigh-status-item">
+                      <span class="rc-weigh-label">天平连接状态</span>
+                      <div class="rc-weigh-status-val ${connTone}"><i class="rc-weigh-dot"></i><b>${connLabel}</b></div>
+                    </div>
+                    <div class="rc-weigh-status-item">
+                      <span class="rc-weigh-label">运行状态</span>
+                      <div class="rc-weigh-status-val ${measTone}"><i class="rc-weigh-dot"></i><b>${measLabel}</b></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="rc-weigh-card">
+              <div class="rc-weigh-card-head">
+                <h4>数据文件导出</h4>
+                <button type="button" class="rc-maint-btn-primary rc-weigh-refresh-btn" data-rc-maint-action="weigh-refresh-files">刷新</button>
+              </div>
+              <div class="rc-weigh-card-body rc-weigh-export-body">
+                <p class="rc-weigh-label">导出设备已生成的 CSV；单次称量不会自动生成文件。</p>
+                <span class="rc-weigh-label">文件最近更新时间</span>
+                <span class="rc-weigh-file-time">${latestFile ? escapeHtml(latestFile.modifiedAt) : "—"}</span>
+                ${
+                  latestFile
+                    ? `<select class="rc-weigh-select" data-rc-weigh-file="1" aria-label="选择数据文件">
+                        ${w.exportFiles
+                          .map((f) => `<option value="${escapeHtml(f.name)}"${w.selectedFile === f.name ? " selected" : ""}>${escapeHtml(f.name)}</option>`)
+                          .join("")}
+                      </select>`
+                    : `<strong class="rc-weigh-nofiles">暂无 CSV 文件</strong>`
+                }
+                <button type="button" class="rc-maint-btn-primary rc-weigh-export-btn" data-rc-maint-action="weigh-export-file"${latestFile ? "" : " disabled"}>导出数据文件</button>
+                ${w.exportStatus ? `<span class="rc-weigh-export-status">${escapeHtml(w.exportStatus)}</span>` : ""}
+              </div>
+            </section>
+          </div>
+
+          <section class="rc-weigh-bottom-card">
+            <div class="rc-weigh-ctrl-row">
+              ${showZeroOnly ? `<button type="button" class="rc-maint-btn-outline rc-weigh-sm-btn" data-rc-maint-action="weigh-zero"${canControl ? "" : " disabled"}>清零</button>` : ""}
+              <button type="button" class="rc-maint-btn-outline rc-weigh-sm-btn" data-rc-maint-action="weigh-tare"${canControl ? "" : " disabled"}>去皮</button>
+              <span class="rc-weigh-label rc-weigh-ctrl-notice">${escapeHtml(controlNoticeText)}</span>
+            </div>
+            <div class="rc-weigh-sample-row">
+              <div class="rc-weigh-sample-btns">
+                <button type="button" class="rc-maint-btn-primary rc-weigh-sample-btn" data-rc-maint-action="weigh-sample"${canSample ? "" : " disabled"}>单次称量</button>
+                ${w.sampling ? `<button type="button" class="rc-maint-btn-outline rc-weigh-sm-btn" data-rc-maint-action="weigh-sample-cancel">取消</button>` : ""}
+              </div>
+              <span class="rc-p96-vrule is-sample"></span>
+              <div class="rc-weigh-sample-result">
+                <span class="rc-weigh-label">${w.completedSample ? "最近完成的单次称量" : ""}</span>
+                <strong>${w.completedSample ? `${w.completedSample.weightMg.toFixed(2)} mg` : ""}</strong>
+              </div>
+              ${
+                w.completedSample
+                  ? `
+                <div class="rc-weigh-sample-meta">
+                  <span class="rc-weigh-label">采样时间 ${escapeHtml(w.completedSample.sampledAt)}</span>
+                  <span class="rc-weigh-label">读数编号 ${w.completedSample.sequence}</span>
+                </div>
+              `
+                  : ""
+              }
+            </div>
+            ${sampleNoticeText ? `<p class="rc-weigh-sample-notice${w.sampleError ? " is-error" : ""}">${escapeHtml(sampleNoticeText)}</p>` : ""}
+          </section>
+        </div>
+        ${renderMaintConfirmDialog()}
+      </aside>
+    `;
+  }
+
   function renderAlabDrawer(s) {
+    const maintDrawer = uiState.engineerUnlocked ? uiState.maint.activeDrawer : null;
     const d = uiState.modCtrl.drawer;
-    drawerHost.hidden = !d;
-    if (!d) {
-      drawerHost.innerHTML = "";
+    const active = Boolean(maintDrawer || d);
+    drawerHost.hidden = !active;
+    if (!active) {
+      if (lastDrawerSig !== "") {
+        drawerHost.innerHTML = "";
+        lastDrawerSig = "";
+      }
       return;
     }
+
+    if (maintDrawer) {
+      const sig = `maint:${maintDrawer}:${uiState.theme}:${uiState.lang}:${uiState.maint.version}:${Boolean(uiState.maint.confirmDialog)}`;
+      if (sig === lastDrawerSig) return;
+      lastDrawerSig = sig;
+      const prevScrolls = captureScrollMap(drawerHost);
+      drawerHost.innerHTML =
+        maintDrawer === "p96" ? renderP96MaintenanceDrawer() : renderWeighingMaintenanceDrawer();
+      applyI18n(drawerHost);
+      restoreScrollMap(drawerHost, prevScrolls);
+      return;
+    }
+
+    const modSig = `mod:${d.kind}:${uiState.theme}:${uiState.lang}:${JSON.stringify(uiState.modCtrl)}:${s.channels.map((c) => (c.tip ? 1 : 0)).join("")}`;
+    if (modSig === lastDrawerSig) return;
+    lastDrawerSig = modSig;
     const mc = uiState.modCtrl;
     const closeSvg = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`;
     let title = "";
@@ -1494,6 +2600,7 @@ function createRobotClientUI(host, actions) {
         <div class="rc-alab-drawer-foot">${footerHtml}</div>
       </aside>
     `;
+    applyI18n(drawerHost);
   }
 
   function renderTabBar(ctx) {
@@ -1515,7 +2622,7 @@ function createRobotClientUI(host, actions) {
           { route: "/settings/common", id: "settings", icon: "ic_tab_settings.svg", label: "设置" },
         ];
     const currentTab = activeMainTab(uiState.route);
-    const modeKey = ctx.playing ? "running" : "idle";
+    const modeKey = `${ctx.playing ? "running" : "idle"}:${uiState.lang}`;
     if (lastTabBarMode !== modeKey) {
       lastTabBarMode = modeKey;
       tabbar.innerHTML = tabs
@@ -1727,9 +2834,11 @@ function createRobotClientUI(host, actions) {
   // ── 3. 协议页 (/protocol) ──
   function renderProtocolListHtml() {
     const q = (uiState.searchQuery || "").trim().toLowerCase();
-    const list = PROTOCOLS.filter(
-      (p) => !q || p.name.toLowerCase().includes(q) || p.desc.toLowerCase().includes(q),
-    );
+    const list = PROTOCOLS.filter((p) => {
+      if (!q) return true;
+      const hay = `${p.name} ${p.desc} ${tText(p.name)} ${tText(p.desc)}`.toLowerCase();
+      return hay.includes(q);
+    });
     const jsonBadgeSvg =
       '<svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M8.5 5C7.1 5 6.5 5.8 6.5 7.2V9.5C6.5 10.6 5.9 11.5 4.8 12C5.9 12.5 6.5 13.4 6.5 14.5V16.8C6.5 18.2 7.1 19 8.5 19" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M15.5 5C16.9 5 17.5 5.8 17.5 7.2V9.5C17.5 10.6 18.1 11.5 19.2 12C18.1 12.5 17.5 13.4 17.5 14.5V16.8C17.5 18.2 16.9 19 15.5 19" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="12" cy="12" r="1.6" fill="currentColor" opacity="0.75"/></svg>';
     if (list.length === 0) {
@@ -2055,90 +3164,309 @@ function createRobotClientUI(host, actions) {
     `;
   }
 
-  // ── 4. 执行记录页 (/record) ──
-  function renderRecordListHtml(s, ctx) {
-    const done = s.index >= s.steps.length;
-    const statusText = ctx.playing ? "运行中" : done ? "已完成" : s.elapsed > 0 ? "已暂停" : "待运行";
-    const statusCls = ctx.playing ? "is-blue" : done ? "is-green" : s.elapsed > 0 ? "is-amber" : "is-muted";
-    const progress = Math.round(
-      ((s.index + s.time / (s.steps[s.index]?.duration || 1)) / Math.max(1, s.steps.length)) * 100,
+  // ── 4. 执行记录页 (/record) — 严格对齐 prepall-robot-client ProtocolRunRecordPageWidget / ExecutionRecordCard ──
+  function formatRecordDurationHms(totalSec) {
+    const secs = Math.max(0, Math.floor(Number(totalSec) || 0));
+    const h = String(Math.floor(secs / 3600)).padStart(2, "0");
+    const m = String(Math.floor((secs % 3600) / 60)).padStart(2, "0");
+    const s = String(secs % 60).padStart(2, "0");
+    return `${h}:${m}:${s}`;
+  }
+
+  function buildRecordEntries(s, ctx) {
+    const totalSteps = Math.max(1, s.steps.length);
+    const done = s.index >= totalSteps;
+    const running = ctx.playing;
+    const cancelled = !running && uiState.runCancelled && !done;
+    const paused = !running && !done && !cancelled && s.elapsed > 0;
+
+    const liveStatus = running
+      ? "running"
+      : done
+        ? "succeeded"
+        : cancelled
+          ? "stopped"
+          : paused
+            ? "paused"
+            : "idle";
+    let liveProgress = Math.min(
+      1,
+      Math.max(0, (s.index + (running ? s.time / (s.steps[s.index]?.duration || 1) : 0)) / totalSteps),
     );
-    const entries = [
+    if (liveProgress >= 1 && liveStatus !== "succeeded") liveProgress = 0.99;
+
+    const allEntries = [
       {
-        title: "八通道移液与模块联动",
-        statusText,
-        statusCls,
-        checked: true,
-        label: "选择当前记录",
-        stepText: `${s.index}/${s.steps.length}`,
-        startedAt: "2026-12-09 16:10",
-        duration: formatDuration(s.elapsed),
-        progress,
-        fillCls: ctx.playing ? "is-blue" : "is-green",
+        id: "run-live",
+        protocolId: "builtin-8ch",
+        protocolName: "八通道移液与模块联动",
+        status: liveStatus,
+        terminal: liveStatus === "succeeded" || liveStatus === "stopped" || liveStatus === "failed",
+        currentStep: Math.min(totalSteps, s.index),
+        totalSteps,
+        progress: liveProgress,
+        startDate: uiState.runStartedAt || "2026-12-11 10:15:00",
+        durationInSecond: Math.floor(s.elapsed || 0),
       },
       {
-        title: "八通道移液与模块联动",
-        statusText: "已完成",
-        statusCls: "is-green",
-        checked: false,
-        label: "选择历史记录",
-        stepText: `${s.steps.length}/${s.steps.length}`,
-        startedAt: "2026-12-09 11:32",
-        duration: "01:48",
-        progress: 100,
-        fillCls: "is-green",
+        id: "run-hist-1",
+        protocolId: "builtin-8ch",
+        protocolName: "八通道移液与模块联动",
+        status: "succeeded",
+        terminal: true,
+        currentStep: totalSteps,
+        totalSteps,
+        progress: 1,
+        startDate: "2026-12-09 11:32:18",
+        durationInSecond: 108,
+      },
+      {
+        id: "run-hist-2",
+        protocolId: "demo-lib",
+        protocolName: "96 孔文库构建标准流程",
+        status: "succeeded",
+        terminal: true,
+        currentStep: 48,
+        totalSteps: 48,
+        progress: 1,
+        startDate: "2026-12-08 15:40:05",
+        durationInSecond: 1842,
+      },
+      {
+        id: "run-hist-3",
+        protocolId: "demo-extract",
+        protocolName: "核酸提取与温控洗脱协议",
+        status: "stopped",
+        terminal: true,
+        currentStep: 39,
+        totalSteps: 66,
+        progress: 39 / 66,
+        startDate: "2026-12-07 09:18:42",
+        durationInSecond: 615,
       },
     ];
+
     const q = (uiState.recordQuery || "").trim().toLowerCase();
-    const filtered = q
-      ? entries.filter(
-          (item) =>
-            item.title.toLowerCase().includes(q) ||
-            item.statusText.toLowerCase().includes(q) ||
-            item.startedAt.toLowerCase().includes(q),
-        )
-      : entries;
-    if (filtered.length === 0) {
-      return `<div class="rc-empty-note" style="padding:28px;text-align:center;opacity:0.7;">未找到匹配的执行记录</div>`;
+    const dStart = uiState.recordDateStart || "";
+    const dEnd = uiState.recordDateEnd || "";
+
+    return allEntries.filter((item) => {
+      if (uiState.recordDeletedIds.has(item.id)) return false;
+      const day = item.startDate.slice(0, 10);
+      if (dStart && day < dStart) return false;
+      if (dEnd && day > dEnd) return false;
+      if (q) {
+        const meta = getRecordStatusMeta(item.status);
+        const hay = `${item.protocolName} ${tText(item.protocolName)} ${meta.label} ${tText(meta.label)} ${item.startDate}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  function getRecordStatusMeta(status) {
+    switch (status) {
+      case "running":
+        return { label: "运行中", tone: "is-blue", barTone: "is-blue" };
+      case "succeeded":
+        return { label: "已完成", tone: "is-green", barTone: "is-green" };
+      case "paused":
+        return { label: "已暂停", tone: "is-amber", barTone: "is-amber" };
+      case "stopped":
+        return { label: "已取消", tone: "is-gray", barTone: "is-green" };
+      case "failed":
+        return { label: "已中止", tone: "is-red", barTone: "is-red" };
+      default:
+        return { label: "未开始", tone: "is-gray", barTone: "is-green" };
     }
-    return filtered
-      .map(
-        (item) => `
-      <div class="rc-record-item" data-rc-go="/record/run-detail">
-        <input type="checkbox" class="rc-rec-check" ${item.checked ? "checked" : ""} aria-label="${item.label}" />
-        <div class="rc-rec-main">
-          <div class="rc-detail-head">
-            <strong>${escapeHtml(item.title)}</strong>
-            <span class="rc-pill ${item.statusCls}">${escapeHtml(item.statusText)}</span>
-          </div>
-          <div class="rc-rec-meta">
-            <span>步骤进度：<b>${item.stepText}</b></span>
-            <span>开始时间：<b>${item.startedAt}</b></span>
-            <span>运行时长：<b>${item.duration}</b></span>
-          </div>
-          <div class="rc-progress-track">
-            <div class="rc-progress-fill ${item.fillCls}" style="width:${item.progress}%"></div>
-          </div>
+  }
+
+  function getRecordSelectionState(entries) {
+    const visibleIds = new Set(entries.map((e) => e.id));
+    const selectedEntries = entries.filter((e) => uiState.recordSelectedIds.has(e.id) && visibleIds.has(e.id));
+    const selectedCount = selectedEntries.length;
+    const allSelected = entries.length > 0 && selectedCount === entries.length;
+    const someSelected = selectedCount > 0 && !allSelected;
+    const allTerminal = selectedCount > 0 && selectedEntries.every((e) => e.terminal);
+    const canDelete = allTerminal;
+    const canExport = allTerminal && selectedCount <= 50;
+    return {
+      selectedEntries,
+      selectedCount,
+      allSelected,
+      someSelected,
+      canDelete,
+      canExport,
+    };
+  }
+
+  function renderRecordActionsHtml(entries) {
+    const sel = getRecordSelectionState(entries);
+    const canToggleAll = entries.length > 0;
+    const trashSvg = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>`;
+    const downloadSvg = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`;
+    const deleteTip = sel.selectedCount > 0 && !sel.canDelete ? "仅可删除已结束的记录，请取消选择进行中的记录" : "删除记录";
+    const exportTip =
+      sel.selectedCount > 50
+        ? "一次最多导出 50 条记录"
+        : sel.selectedCount > 0 && !sel.canExport
+          ? "仅可导出已结束的记录，请取消选择进行中的记录"
+          : "导出记录";
+
+    return `
+      <label class="rc-rec-selectall${canToggleAll ? "" : " is-disabled"}" title="全选记录">
+        <input type="checkbox" class="rc-rec-checkbox" data-rc-rec-select-all="1"${sel.allSelected ? " checked" : ""}${canToggleAll ? "" : " disabled"} aria-label="全选记录" />
+        <span>${sel.selectedCount > 0 ? `已选择 ${sel.selectedCount} 条` : "全选记录"}</span>
+      </label>
+      <button type="button" class="rc-rec-del-btn" data-rc-rec-action="delete-selected" title="${escapeHtml(deleteTip)}"${sel.canDelete ? "" : " disabled"}>
+        ${trashSvg}
+        <span>删除记录</span>
+      </button>
+      <button type="button" class="rc-rec-exp-btn" data-rc-rec-action="export-selected" title="${escapeHtml(exportTip)}"${sel.canExport ? "" : " disabled"}>
+        ${downloadSvg}
+        <span>导出记录</span>
+      </button>
+    `;
+  }
+
+  function renderRecordListHtml(s, ctx) {
+    const entries = buildRecordEntries(s, ctx);
+    const emptyInboxSvg = `<svg viewBox="0 0 64 48" width="60" height="44" fill="none" aria-hidden="true"><rect x="14" y="14" width="36" height="24" rx="4" fill="currentColor" opacity="0.14" stroke="currentColor" stroke-width="1.5" opacity="0.35"/><path d="M14 28h11l3 4h8l3-4h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity="0.5"/><line x1="22" y1="9" x2="42" y2="9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity="0.28"/></svg>`;
+    if (entries.length === 0) {
+      return `
+        <div class="rc-rec-empty">
+          ${emptyInboxSvg}
+          <span>暂无执行记录</span>
+          <button type="button" class="rc-alab-btn" data-rc-rec-action="reload-records">重新加载</button>
         </div>
-      </div>
-    `,
-      )
+      `;
+    }
+    return entries
+      .map((item) => {
+        const meta = getRecordStatusMeta(item.status);
+        const pct = Math.floor(item.progress * 100);
+        const selected = uiState.recordSelectedIds.has(item.id);
+        return `
+          <div class="rc-record-item" data-rc-go="/record/run-detail" data-rc-rec-id="${item.id}">
+            <div class="rc-rec-check-wrap" data-rc-stop="1">
+              <input type="checkbox" class="rc-rec-checkbox" data-rc-rec-check="${item.id}"${selected ? " checked" : ""} aria-label="${escapeHtml(item.protocolName)}" />
+            </div>
+            <div class="rc-rec-main">
+              <div class="rc-rec-title">${escapeHtml(item.protocolName)}</div>
+              <div class="rc-rec-meta-grid">
+                <span class="rc-rec-meta-col is-pos">命令位置：${item.currentStep}/${item.totalSteps}</span>
+                <span class="rc-rec-meta-col is-start">开始时间：${escapeHtml(item.startDate)}</span>
+                <span class="rc-rec-meta-col is-dur">用时：${formatRecordDurationHms(item.durationInSecond)}</span>
+              </div>
+              <div class="rc-rec-status-row">
+                <span class="rc-alab-status ${meta.tone}">${meta.label}</span>
+                <div class="rc-rec-bar-track">
+                  <div class="rc-rec-bar-fill ${meta.barTone}" style="width:${pct}%"></div>
+                </div>
+                <span class="rc-rec-pct">${pct}%</span>
+              </div>
+            </div>
+          </div>
+        `;
+      })
       .join("");
   }
 
   function renderRecord(s, ctx) {
+    const entries = buildRecordEntries(s, ctx);
+    const hasRange = Boolean(uiState.recordDateStart || uiState.recordDateEnd);
+    const startText = uiState.recordDateStart || "开始日期";
+    const endText = uiState.recordDateEnd || "结束日期";
+    const calSvg = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`;
+    const closeSmSvg = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`;
+
     return `
-      <div class="rc-page">
-        <div class="rc-page-head">
-          <h3>执行记录</h3>
-          <div class="rc-btn-group">
-            <input type="search" class="rc-search" placeholder="搜索执行记录…" value="${escapeHtml(uiState.recordQuery)}" data-rc-search="record" />
-            <button type="button" class="rc-outline-btn rc-sm" data-rc-action="export-run" ${s.elapsed > 0 ? "" : "disabled"}>导出仿真记录</button>
+      <div class="rc-page rc-proto-page rc-record-page">
+        <div class="rc-rec-header">
+          <div class="rc-rec-head-left">
+            <h3 class="rc-rec-heading">记录</h3>
+            <div class="rc-rec-date-wrap">
+              <div class="rc-rec-date-trigger${hasRange ? " is-active" : ""}" role="button" tabindex="0" data-rc-rec-action="toggle-date-picker">
+                <span class="rc-rec-date-txt">${escapeHtml(startText)}</span>
+                <i class="rc-rec-date-dash"></i>
+                <span class="rc-rec-date-txt">${escapeHtml(endText)}</span>
+                ${
+                  hasRange
+                    ? `<button type="button" class="rc-rec-date-clear" data-rc-stop="1" data-rc-rec-action="clear-date-range" aria-label="清除日期筛选">${closeSmSvg}</button>`
+                    : `<span class="rc-rec-date-ico">${calSvg}</span>`
+                }
+              </div>
+              ${
+                uiState.recordDatePickerOpen
+                  ? `
+                <div class="rc-rec-date-popover" data-rc-stop="1">
+                  <div class="rc-rec-date-pop-head">
+                    <span>选择时间范围</span>
+                    <button type="button" class="rc-rec-date-pop-close" data-rc-rec-action="close-date-picker" aria-label="关闭">${closeSmSvg}</button>
+                  </div>
+                  <div class="rc-rec-date-pop-body">
+                    <div class="rc-rec-date-presets">
+                      <button type="button" class="rc-alab-btn rc-p96-xs-btn" data-rc-rec-preset="today">今天</button>
+                      <button type="button" class="rc-alab-btn rc-p96-xs-btn" data-rc-rec-preset="7d">近 7 天</button>
+                      <button type="button" class="rc-alab-btn rc-p96-xs-btn" data-rc-rec-preset="30d">近 30 天</button>
+                    </div>
+                    <div class="rc-rec-date-inputs">
+                      <label>
+                        <span>开始日期</span>
+                        <input type="date" id="rcRecDateStart" value="${escapeHtml(uiState.recordDateDraftStart)}" />
+                      </label>
+                      <label>
+                        <span>结束日期</span>
+                        <input type="date" id="rcRecDateEnd" value="${escapeHtml(uiState.recordDateDraftEnd)}" />
+                      </label>
+                    </div>
+                  </div>
+                  <div class="rc-rec-date-pop-foot">
+                    <button type="button" class="rc-alab-btn rc-p96-xs-btn" data-rc-rec-action="close-date-picker">取消</button>
+                    <button type="button" class="rc-maint-btn-primary rc-p96-xs-btn" data-rc-rec-action="apply-date-range">确定</button>
+                  </div>
+                </div>
+              `
+                  : ""
+              }
+            </div>
+            <div class="rc-rec-search-box">
+              ${svgIcon("ic_search.svg", "rc-rec-search-ico")}
+              <input type="search" placeholder="搜索执行记录" value="${escapeHtml(uiState.recordQuery)}" data-rc-search="record" aria-label="搜索执行记录" />
+            </div>
+          </div>
+          <div class="rc-rec-head-right" data-rc-rec-actions="1">
+            ${renderRecordActionsHtml(entries)}
           </div>
         </div>
-        <div class="rc-proto-list" data-rc-list="record">
-          ${renderRecordListHtml(s, ctx)}
+
+        <div class="rc-panel rc-proto-container rc-rec-container" data-rc-scroll-key="record-scroll">
+          <div class="rc-proto-list" data-rc-list="record">
+            ${renderRecordListHtml(s, ctx)}
+          </div>
         </div>
+
+        ${
+          uiState.recordConfirmDelete
+            ? `
+          <div class="rc-maint-dialog-backdrop" data-rc-rec-action="confirm-delete-cancel">
+            <div class="rc-maint-dialog" role="alertdialog" aria-modal="true" aria-label="删除记录" data-rc-stop="1">
+              <div class="rc-maint-dialog-head">
+                <span class="rc-maint-dialog-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                </span>
+                <h4>删除记录</h4>
+              </div>
+              <p class="rc-maint-dialog-body">确定删除选中的 ${getRecordSelectionState(entries).selectedCount} 条记录吗？删除后不可恢复。</p>
+              <div class="rc-maint-dialog-foot">
+                <button type="button" class="rc-alab-btn" data-rc-rec-action="confirm-delete-cancel">取消</button>
+                <button type="button" class="rc-maint-btn-primary" data-rc-rec-action="confirm-delete-ok">确定</button>
+              </div>
+            </div>
+          </div>
+        `
+            : ""
+        }
       </div>
     `;
   }
@@ -2898,7 +4226,7 @@ function createRobotClientUI(host, actions) {
       : `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="1" y1="1" x2="23" y2="23"/><path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"/><path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"/><path d="M10.71 5.05A16 16 0 0 1 22.58 9"/><path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>`;
 
     return `
-      <div class="rc-run-page" data-rc-run-shell="${uiState.route}|${uiState.theme}|${uiState.runTab}|${uiState.runDeckSegment}|${uiState.runDeckFullscreen ? 1 : 0}|${statusKey}">
+      <div class="rc-run-page" data-rc-run-shell="${uiState.route}|${uiState.theme}|${uiState.lang}|${uiState.runTab}|${uiState.runDeckSegment}|${uiState.runDeckFullscreen ? 1 : 0}|${statusKey}">
         <div class="rc-run-header" role="banner">
           <div class="rc-run-header-left">
             <button type="button" class="rc-run-back-btn" data-rc-go="${backTarget}" title="返回">
@@ -3108,8 +4436,8 @@ function createRobotClientUI(host, actions) {
             <div class="rc-set-inline-row">
               <span class="rc-set-field-label">语言</span>
               <div class="rc-alab-segments">
-                <button type="button" class="${uiState.lang === "zh" ? "is-selected" : ""}" data-rc-lang="zh">简体中文</button>
-                <button type="button" class="${uiState.lang === "en" ? "is-selected" : ""}" data-rc-lang="en">English</button>
+                <button type="button" class="${uiState.lang === "zh" ? "is-selected" : ""}" data-rc-lang="zh" data-rc-no-i18n="1">简体中文</button>
+                <button type="button" class="${uiState.lang === "en" ? "is-selected" : ""}" data-rc-lang="en" data-rc-no-i18n="1">English</button>
               </div>
             </div>
             <span class="rc-set-field-label">显示主题</span>
@@ -3245,29 +4573,102 @@ function createRobotClientUI(host, actions) {
     `;
   }
 
-  function renderSettingsMaintenance(ctx) {
+  function renderSettingsMaintenance() {
+    const m = uiState.maint;
+    const lockSvg = `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`;
+    const personSvg = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`;
+    const keySvg = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>`;
+    const eyeSvg = m.obscure
+      ? `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`
+      : `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`;
+    const chevronSvg = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>`;
+    const wrenchSvg = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>`;
+    const refreshSvg = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>`;
+    const logoutSvg = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>`;
+
     if (!uiState.engineerUnlocked) {
+      const canSubmit = m.account.trim().length > 0 && m.password.length > 0 && !m.validating;
       return `
-        <div class="rc-page">
-          <div class="rc-panel rc-auth-card">
-            <h3>设备维护 · 工程师权限验证</h3>
-            <p>维护模式包含底板风扇、安全门联锁及轴运动检测功能。</p>
-            <button type="button" class="rc-grad-btn" data-rc-action="unlock-engineer">进入工程师维护面板</button>
+        <div class="rc-maint-login-wrap">
+          <div class="rc-maint-login-card" data-rc-maint-login="1">
+            <div class="rc-maint-lock-badge">${lockSvg}</div>
+            <h3 class="rc-maint-login-title">工程师登录</h3>
+            <p class="rc-maint-login-desc">设备维护需要登录工程师账号使用</p>
+
+            <div class="rc-maint-field">
+              <label for="rcMaintAccount">工程师账号</label>
+              <div class="rc-maint-input-box">
+                <span class="rc-maint-input-ico">${personSvg}</span>
+                <input id="rcMaintAccount" type="text" autocomplete="off" placeholder="请输入工程师账号" value="${escapeHtml(m.account)}" data-rc-maint-input="account" />
+              </div>
+            </div>
+
+            <div class="rc-maint-field">
+              <label for="rcMaintPassword">密码</label>
+              <div class="rc-maint-input-box">
+                <span class="rc-maint-input-ico">${keySvg}</span>
+                <input id="rcMaintPassword" type="${m.obscure ? "password" : "text"}" autocomplete="off" placeholder="请输入密码" value="${escapeHtml(m.password)}" data-rc-maint-input="password" />
+                <button type="button" class="rc-maint-eye-btn" data-rc-maint-action="toggle-obscure" title="${m.obscure ? "显示密码" : "隐藏密码"}" aria-label="${m.obscure ? "显示密码" : "隐藏密码"}">${eyeSvg}</button>
+              </div>
+            </div>
+
+            <p class="rc-maint-login-err" data-rc-maint-login-err="1"${m.invalidLogin || m.loginError ? "" : " hidden"}>${escapeHtml(m.invalidLogin ? "账号或密码不正确" : m.loginError)}</p>
+
+            <button type="button" class="rc-maint-login-submit" data-rc-maint-action="login-submit"${canSubmit ? "" : " disabled"}>
+              <span>${m.validating ? "验证中…" : "验证并进入"}</span>
+              ${chevronSvg}
+            </button>
           </div>
         </div>
       `;
     }
+
+    const modules = m.refreshingModules ? [] : m.modules;
     return `
-      <div class="rc-page">
-        <div class="rc-page-head">
-          <h3>设备维护（工程师模式）</h3>
-          <button type="button" class="rc-outline-btn rc-sm" data-rc-action="lock-engineer">退出维护模式</button>
+      <div class="rc-maint-module-page">
+        <div class="rc-maint-banner">
+          <div class="rc-maint-banner-left">
+            <span class="rc-maint-banner-badge">${wrenchSvg}</span>
+            <span class="rc-maint-banner-title">工程师设备维护模式</span>
+          </div>
+          <div class="rc-maint-banner-right">
+            <button type="button" class="rc-maint-refresh-btn" title="刷新" aria-label="刷新" data-rc-maint-action="refresh-modules"${m.refreshingModules ? " disabled" : ""}>${refreshSvg}</button>
+            <button type="button" class="rc-maint-exit-btn" data-rc-action="lock-engineer">${logoutSvg}<span>退出维护模式</span></button>
+          </div>
         </div>
-        <div class="rc-panel rc-settings-card">
-          <div class="rc-setting-row"><div><strong>整机运动轴归位</strong><small>执行 Flex-8 移液器与 Gripper 抓手安全回零</small></div><button type="button" class="rc-outline-btn rc-xs" data-rc-action="reset-run">执行归位</button></div>
-          <div class="rc-setting-row"><div><strong>安全门联锁检测</strong><small>当前状态：${ctx.doorOpen ? "已开启" : "已闭合"}</small></div><button type="button" class="rc-outline-btn rc-xs" data-rc-action="toggle-door">切换测试</button></div>
-          <div class="rc-setting-row"><div><strong>底板散热风扇</strong><small>运行正常 · 2400 RPM</small></div><span class="rc-pill is-green">正常</span></div>
+
+        <div class="rc-maint-module-grid">
+          ${modules
+            .map(
+              (mod) => `
+            <button type="button" class="rc-maint-mod-card is-has-details" data-rc-maint-action="open-p96" aria-label="打开调试">
+              <div class="rc-maint-mod-img">
+                <img src="${IMG_BASE}/ic_pipette.png" alt="${escapeHtml(mod.name)}" />
+              </div>
+              <div class="rc-maint-mod-info">
+                <strong>${escapeHtml(mod.name)}</strong>
+                <small class="rc-maint-mod-offline">离线仿真 / 真机未就绪</small>
+                ${mod.locationName ? `<span>${escapeHtml(mod.locationName)}</span>` : ""}
+                ${mod.status ? `<span>${escapeHtml(mod.status)}</span>` : ""}
+              </div>
+            </button>
+          `,
+            )
+            .join("")}
+          <button type="button" class="rc-maint-mod-card" data-rc-maint-action="open-weighing" aria-label="打开调试">
+            <div class="rc-maint-mod-img">
+              <img src="${IMG_BASE}/weighing_module.png" alt="天平模块" />
+            </div>
+            <div class="rc-maint-mod-info">
+              <strong>天平模块</strong>
+            </div>
+          </button>
         </div>
+        ${
+          modules.length === 0
+            ? `<p class="rc-maint-discovery-note">${m.refreshingModules ? "正在发现 P96 模块…" : "未发现可用的本地 P96 模块"}</p>`
+            : ""
+        }
       </div>
     `;
   }
@@ -3375,7 +4776,7 @@ function createRobotClientUI(host, actions) {
     const cancelled = !running && uiState.runCancelled && !done;
     const paused = !running && !done && !cancelled && s.elapsed > 0;
     const statusKey = running ? "running" : done ? "done" : cancelled ? "cancelled" : paused ? "paused" : "idle";
-    const expectedShell = `${uiState.route}|${uiState.theme}|${uiState.runTab}|${uiState.runDeckSegment}|${uiState.runDeckFullscreen ? 1 : 0}|${statusKey}`;
+    const expectedShell = `${uiState.route}|${uiState.theme}|${uiState.lang}|${uiState.runTab}|${uiState.runDeckSegment}|${uiState.runDeckFullscreen ? 1 : 0}|${statusKey}`;
     if (runPage.dataset.rcRunShell !== expectedShell) return false;
 
     const proto = PROTOCOLS.find((p) => p.id === "builtin-8ch") || PROTOCOLS[0];
@@ -3384,11 +4785,13 @@ function createRobotClientUI(host, actions) {
     const activeGroup = !done
       ? groups.find((g) => s.index >= g.start && s.index < g.start + g.count)
       : null;
-    const currentStepName = done
-      ? "已完成"
-      : cancelled
-        ? "已取消"
-        : activeGroup?.name || s.steps[s.index]?.title || "初始化";
+    const currentStepName = tText(
+      done
+        ? "已完成"
+        : cancelled
+          ? "已取消"
+          : activeGroup?.name || s.steps[s.index]?.title || "初始化",
+    );
 
     const clockEl = runPage.querySelector(".rc-run-clock");
     if (clockEl) clockEl.textContent = formatHeaderClock();
@@ -3414,6 +4817,7 @@ function createRobotClientUI(host, actions) {
           uiState.runDeckSegment === "deck"
             ? renderPrepAllDeckBoard(s, proto, true, { inFullscreen: true })
             : renderPrepAllStackBoard(s, proto, true, { inFullscreen: true });
+        applyI18n(fsBody);
       }
     }
 
@@ -3421,6 +4825,7 @@ function createRobotClientUI(host, actions) {
     const leftHost = runPage.querySelector(".rc-run-left");
     if (leftHost) {
       const leftSig = JSON.stringify([
+        uiState.lang,
         uiState.runTab,
         uiState.runDeckSegment,
         uiState.runAllExpanded,
@@ -3453,22 +4858,27 @@ function createRobotClientUI(host, actions) {
               uiState.runDeckSegment === "deck"
                 ? renderPrepAllDeckBoard(s, proto, true)
                 : renderPrepAllStackBoard(s, proto, true);
+            applyI18n(boardFrame);
           }
         } else if (uiState.runTab === "logs") {
           const logBody = leftHost.querySelector(".rc-log-body");
           if (logBody) {
             logBody.className = `rc-log-body is-mode-${uiState.runLogView}`;
             logBody.innerHTML = renderRunLogBodyHtml(s, ctx, statusKey);
+            applyI18n(logBody);
             restoreScrollMap(leftHost, scrolls);
           } else {
             leftHost.innerHTML = renderRunLogsLeft(s, ctx, statusKey);
+            applyI18n(leftHost);
             restoreScrollMap(leftHost, scrolls);
           }
         } else if (uiState.runTab === "steps") {
           leftHost.innerHTML = renderRunStepsLeft(s, ctx, statusKey);
+          applyI18n(leftHost);
           restoreScrollMap(leftHost, scrolls);
         } else if (uiState.runTab === "modules") {
           leftHost.innerHTML = renderRunModulesLeft(s);
+          applyI18n(leftHost);
           restoreScrollMap(leftHost, scrolls);
         }
       }
@@ -3476,13 +4886,65 @@ function createRobotClientUI(host, actions) {
     return true;
   }
 
+  let _fastState = null;
+  let _fastElapsed = -1;
+  let _fastIndex = -1;
+  let _fastPlaying = null;
+  let _fastDoor = null;
+  let _fastLower = null;
+  let _fastSpeed = -1;
+  let _fastSec = -1;
+  let _fastRoute = "";
+  let _fastTheme = "";
+  let _fastMaintVer = -1;
+  let _fastRecVer = -1;
+  let _fastVisKey = 0;
+
   function render(s, ctx, force = false) {
     lastState = s;
     if (uiState.runCancelled && (ctx.playing || s.elapsed > 0)) {
       uiState.runCancelled = false;
     }
-    bezel.dataset.theme = uiState.theme;
+    if (bezel.dataset.theme !== uiState.theme) bezel.dataset.theme = uiState.theme;
     if (!visible && !screenVisible && !uiState.fullscreen) return;
+    const secTick =
+      uiState.hoodOn || uiState.uvOn || uiState.route === "/workbench" || uiState.route === "/record/run-detail"
+        ? Math.floor(Date.now() / 1000)
+        : 0;
+    const visKey = (visible ? 1 : 0) | (screenVisible ? 2 : 0) | (uiState.fullscreen ? 4 : 0);
+    if (
+      !force &&
+      lastRenderSig &&
+      s === _fastState &&
+      s.elapsed === _fastElapsed &&
+      s.index === _fastIndex &&
+      ctx.playing === _fastPlaying &&
+      ctx.doorOpen === _fastDoor &&
+      ctx.lowerOpen === _fastLower &&
+      ctx.speed === _fastSpeed &&
+      secTick === _fastSec &&
+      uiState.route === _fastRoute &&
+      uiState.theme === _fastTheme &&
+      uiState.maint.version === _fastMaintVer &&
+      uiState.recordVersion === _fastRecVer &&
+      visKey === _fastVisKey
+    ) {
+      return;
+    }
+    _fastState = s;
+    _fastElapsed = s.elapsed;
+    _fastIndex = s.index;
+    _fastPlaying = ctx.playing;
+    _fastDoor = ctx.doorOpen;
+    _fastLower = ctx.lowerOpen;
+    _fastSpeed = ctx.speed;
+    _fastSec = secTick;
+    _fastRoute = uiState.route;
+    _fastTheme = uiState.theme;
+    _fastMaintVer = uiState.maint.version;
+    _fastRecVer = uiState.recordVersion;
+    _fastVisKey = visKey;
+
     const sig = JSON.stringify([
       uiState.route,
       uiState.theme,
@@ -3500,9 +4962,22 @@ function createRobotClientUI(host, actions) {
       uiState.wifiEnabled,
       uiState.wifiSsid,
       uiState.engineerUnlocked,
+      uiState.maint.version,
+      uiState.maint.activeDrawer,
+      Boolean(uiState.maint.confirmDialog),
+      uiState.maint.obscure,
+      uiState.maint.validating,
+      uiState.maint.refreshingModules,
       uiState.notifOpen,
       uiState.searchQuery,
       uiState.recordQuery,
+      uiState.recordSelectedIds.size,
+      uiState.recordDeletedIds.size,
+      uiState.recordDateStart,
+      uiState.recordDateEnd,
+      uiState.recordDatePickerOpen,
+      uiState.recordConfirmDelete,
+      uiState.recordVersion,
       uiState.previewProtocolId,
       uiState.previewTab,
       uiState.previewMenuOpen,
@@ -3566,21 +5041,48 @@ function createRobotClientUI(host, actions) {
       body.contains(document.activeElement) &&
       document.activeElement.matches('[data-rc-search="protocol"], [data-rc-search="record"]')
     ) {
+      syncChromeI18n();
       renderStatusBar(s, ctx);
       renderTabBar(ctx);
       renderNotifications(s, ctx);
+      applyI18n(statusbar);
+      applyI18n(tabbar);
+      applyI18n(notifPopover);
       const listEl = body.querySelector(`[data-rc-list="${uiState.route === "/protocol" ? "protocol" : "record"}"]`);
       if (listEl) {
         listEl.innerHTML = uiState.route === "/protocol" ? renderProtocolListHtml() : renderRecordListHtml(s, ctx);
+        applyI18n(listEl);
       }
       return;
     }
 
+    if (
+      !force &&
+      uiState.route === "/settings/maintenance" &&
+      !uiState.engineerUnlocked &&
+      document.activeElement &&
+      body.contains(document.activeElement) &&
+      document.activeElement.matches("[data-rc-maint-input]")
+    ) {
+      syncChromeI18n();
+      renderStatusBar(s, ctx);
+      renderTabBar(ctx);
+      renderNotifications(s, ctx);
+      applyI18n(statusbar);
+      applyI18n(tabbar);
+      applyI18n(notifPopover);
+      return;
+    }
+
+    syncChromeI18n();
     const showShell = isShellRoute(uiState.route);
     if (showShell) {
       renderStatusBar(s, ctx);
       renderTabBar(ctx);
       renderNotifications(s, ctx);
+      applyI18n(statusbar);
+      applyI18n(tabbar);
+      applyI18n(notifPopover);
     } else {
       statusbar.hidden = true;
       tabbar.hidden = true;
@@ -3596,6 +5098,7 @@ function createRobotClientUI(host, actions) {
       uiState.route === "/record/run-detail" ||
       uiState.route === "/workbench" ||
       uiState.route === "/protocol/preview" ||
+      uiState.route === "/record" ||
       isSettingsShellRoute
         ? captureScrollMap(body)
         : new Map();
@@ -3616,7 +5119,11 @@ function createRobotClientUI(host, actions) {
       body.innerHTML = renderProtocolPreview(s, ctx);
       restoreScrollMap(body, prevRunScrolls);
     }
-    else if (uiState.route === "/record") body.innerHTML = renderRecord(s, ctx);
+    else if (uiState.route === "/record") {
+      body.innerHTML = renderRecord(s, ctx);
+      restoreScrollMap(body, prevRunScrolls);
+      syncRecordSelectAllIndeterminate(s, ctx);
+    }
     else if (uiState.route === "/record/run-detail" || uiState.route === "/workbench") {
       body.innerHTML = renderRunDetail(s, ctx);
       restoreScrollMap(body, prevRunScrolls);
@@ -3641,6 +5148,8 @@ function createRobotClientUI(host, actions) {
     else if (uiState.route === "/lock") body.innerHTML = renderLockScreen();
     else if (uiState.route === "/login") body.innerHTML = renderLoginScreen();
 
+    applyI18n(body);
+
     if (pendingTabAnim) {
       const anim = pendingTabAnim;
       pendingTabAnim = null;
@@ -3662,6 +5171,240 @@ function createRobotClientUI(host, actions) {
     }
   }
 
+  function clearMaintTimers() {
+    if (weighingSampleTimer) {
+      clearTimeout(weighingSampleTimer);
+      weighingSampleTimer = 0;
+    }
+    if (weighingConnectTimer) {
+      clearTimeout(weighingConnectTimer);
+      weighingConnectTimer = 0;
+    }
+    if (maintRefreshTimer) {
+      clearTimeout(maintRefreshTimer);
+      maintRefreshTimer = 0;
+    }
+  }
+
+  function submitEngineerLogin() {
+    const m = uiState.maint;
+    if (uiState.engineerUnlocked || m.validating) return;
+    if (!m.account.trim() || !m.password) return;
+    m.validating = true;
+    m.invalidLogin = false;
+    m.loginError = "";
+    m.version++;
+    if (lastState) render(lastState, actions.getContext(), true);
+    setTimeout(() => {
+      m.validating = false;
+      m.password = "";
+      m.obscure = true;
+      uiState.engineerUnlocked = true;
+      m.version++;
+      showToast("已进入工程师设备维护模式");
+      if (lastState) render(lastState, actions.getContext(), true);
+    }, 180);
+  }
+
+  function resetP96ParamsDraftToBaseline() {
+    const p96 = uiState.maint.p96;
+    for (const [k, v] of Object.entries(p96.paramsBaseline)) p96.paramsDraft[k] = String(v);
+    p96.pickupBaseDraft = String(p96.pickupBaseBaseline);
+    p96.pickupFirstDraft = String(p96.pickupFirstBaseline);
+    p96.pickupSecondDraft = String(p96.pickupSecondBaseline);
+    p96.pickupLiftDraft = String(p96.pickupLiftBaseline);
+    for (const [k, v] of Object.entries(p96.liquidZBaseline)) p96.liquidZDraft[k] = String(v);
+    p96.ejectSpeedDraft = String(p96.ejectSpeedBaseline);
+    p96.xySpeedDraft.x = String(p96.xySpeedBaseline.x);
+    p96.xySpeedDraft.y = String(p96.xySpeedBaseline.y);
+    p96.syncedAt = formatHmsClock();
+  }
+
+  function commitP96ParameterChanges() {
+    const p96 = uiState.maint.p96;
+    const v = validateP96Parameters();
+    if (!v.canSave) return;
+    if (v.posDirty) {
+      for (const [k, num] of Object.entries(v.parsed)) {
+        p96.paramsBaseline[k] = num;
+        p96.paramsDraft[k] = String(num);
+      }
+      const xAxis = p96.axes.find((a) => a.id === "x");
+      const yAxis = p96.axes.find((a) => a.id === "y");
+      const zAxis = p96.axes.find((a) => a.id === "z");
+      if (xAxis) {
+        xAxis.min = p96.paramsBaseline.xMin;
+        xAxis.max = p96.paramsBaseline.xMax;
+        xAxis.initial = p96.paramsBaseline.xInitial;
+      }
+      if (yAxis) yAxis.initial = p96.paramsBaseline.yInitial;
+      if (zAxis) zAxis.initial = p96.paramsBaseline.zInitial;
+      p96.needsReset = true;
+      appendP96Log("INFO", "已保存移液器工作位点参数，移动前请执行全部复位");
+    }
+    if (v.pickupBaseDirty || v.pickupSpeedDirty) {
+      p96.pickupBaseBaseline = v.pickupBase;
+      p96.pickupBaseDraft = String(v.pickupBase);
+      p96.pickupFirstBaseline = v.firstSpeed;
+      p96.pickupFirstDraft = String(v.firstSpeed);
+      p96.pickupSecondBaseline = v.secondSpeed;
+      p96.pickupSecondDraft = String(v.secondSpeed);
+      p96.pickupLiftBaseline = v.liftSpeed;
+      p96.pickupLiftDraft = String(v.liftSpeed);
+      appendP96Log("INFO", `已保存扎吸头参数：基础深度 ${v.pickupBase} mm，速度 ${v.firstSpeed}/${v.secondSpeed}/${v.liftSpeed} mm/s`);
+    }
+    if (v.lzDirty) {
+      for (const [k, num] of Object.entries(v.lzParsed)) {
+        p96.liquidZBaseline[k] = num;
+        p96.liquidZDraft[k] = String(num);
+      }
+      p96.liquidZSource = "saved";
+      appendP96Log("INFO", "已保存吸液 / 排液 Z 轴速度参数");
+    }
+    if (v.ejectDirty) {
+      p96.ejectSpeedBaseline = v.ejectSpeed;
+      p96.ejectSpeedDraft = String(v.ejectSpeed);
+      p96.ejectSpeedSaved = true;
+      appendP96Log("INFO", `已保存退头速度：${v.ejectSpeed} mm/s`);
+    }
+    if (v.xyDirty) {
+      p96.xySpeedBaseline.x = v.xyX;
+      p96.xySpeedBaseline.y = v.xyY;
+      p96.xySpeedDraft.x = String(v.xyX);
+      p96.xySpeedDraft.y = String(v.xyY);
+      p96.xySpeedSaved = true;
+      appendP96Log("INFO", `已保存 XY 默认工作速度：X=${v.xyX} mm/s, Y=${v.xyY} mm/s`);
+    }
+    p96.syncedAt = formatHmsClock();
+    uiState.maint.version++;
+    showToast("操作成功");
+  }
+
+  function startWeighingConnect(isReconnect = false) {
+    const w = uiState.maint.weighing;
+    if (weighingConnectTimer) {
+      clearTimeout(weighingConnectTimer);
+      weighingConnectTimer = 0;
+    }
+    w.connection = isReconnect ? "reconnecting" : "connecting";
+    w.measurement = null;
+    w.sampleError = "";
+    w.sampleCancelled = false;
+    uiState.maint.version++;
+    if (lastState) render(lastState, actions.getContext(), true);
+    weighingConnectTimer = setTimeout(() => {
+      weighingConnectTimer = 0;
+      if (!uiState.engineerUnlocked) return;
+      w.connection = "connected";
+      w.detectedBrand = w.selectedBrand;
+      w.measurement = "stable";
+      w.weightMg = Number((w.rawWeightMg - w.tareOffsetMg).toFixed(2));
+      w.sampledAt = formatFullDateTime();
+      uiState.maint.version++;
+      showToast("操作成功");
+      if (lastState) render(lastState, actions.getContext(), true);
+    }, 360);
+  }
+
+  function patchP96AxisRowInPlace(axisId) {
+    const p96 = uiState.maint.p96;
+    const ax = p96.axes.find((a) => a.id === axisId);
+    const row = drawerHost.querySelector(`[data-rc-p96-row="${axisId}"]`);
+    if (!ax || !row) return;
+    const dispVal = parseFiniteInput(ax.value);
+    const dispInvalid = dispVal === null || (ax.mode === "relative" && dispVal <= 0);
+    const spdVal = parseFiniteInput(ax.speed);
+    const spdInvalid = !ax.backendDefault && (spdVal === null || spdVal <= 0);
+    const absHint = `${ax.id === "p" ? ax.min.toFixed(1) : ax.min} – ${ax.id === "p" ? ax.max.toFixed(1) : ax.max}`;
+    const relHint = `最小值 ${ax.resolution} ${ax.unit}`;
+    const hintText = ax.mode === "absolute" ? absHint : relHint;
+
+    const valInput = row.querySelector(`[data-rc-p96-axis-val="${axisId}"]`);
+    if (valInput) valInput.closest(".rc-p96-num-box")?.classList.toggle("is-error", dispInvalid);
+    const dispFb = row.querySelector(`[data-rc-p96-disp-fb="${axisId}"]`);
+    if (dispFb) {
+      dispFb.textContent = tText(dispInvalid ? "请输入有效数字" : hintText);
+      dispFb.classList.toggle("is-error", dispInvalid);
+    }
+
+    const spdInput = row.querySelector(`[data-rc-p96-axis-spd="${axisId}"]`);
+    if (spdInput) spdInput.closest(".rc-p96-num-box")?.classList.toggle("is-error", spdInvalid);
+    const spdFb = row.querySelector(`[data-rc-p96-spd-fb="${axisId}"]`);
+    if (spdFb) spdFb.textContent = spdInvalid ? tText("请输入有效数字") : "";
+
+    const canMove = !dispInvalid && !spdInvalid;
+    for (const btn of row.querySelectorAll("[data-rc-p96-move]")) {
+      btn.disabled = !canMove;
+    }
+  }
+
+  function patchP96ParameterValidationInPlace() {
+    const p96 = uiState.maint.p96;
+    const v = validateP96Parameters();
+    const saveBtn = drawerHost.querySelector('[data-rc-maint-action="p96-save-params"]');
+    if (saveBtn) saveBtn.disabled = !v.canSave;
+
+    for (const errEl of drawerHost.querySelectorAll("[data-rc-p96-param-err]")) {
+      const k = errEl.dataset.rcP96ParamErr;
+      const msg = v.errors[k] ? tText(v.errors[k]) : "";
+      errEl.textContent = msg;
+      const inp = drawerHost.querySelector(`[data-rc-p96-param="${k}"]`);
+      if (inp) inp.closest(".rc-p96-num-box")?.classList.toggle("is-error", Boolean(msg));
+    }
+
+    const baseErr = drawerHost.querySelector('[data-rc-p96-pickup-err="base"]');
+    if (baseErr) {
+      baseErr.textContent = v.pickupBaseValid
+        ? ""
+        : tText(`请输入大于 0 且不超过 ${p96.pickupBaseMax} mm 的数值；此上限仅用于行程校验，不是安全试扎深度。`);
+      drawerHost.querySelector('[data-rc-p96-pickup="base"]')?.closest(".rc-p96-num-box")?.classList.toggle("is-error", !v.pickupBaseValid);
+    }
+    for (const [pat, ot] of Object.entries(p96.pickupOvertravel)) {
+      const cell = drawerHost.querySelector(`[data-rc-p96-total="${pat}"]`);
+      if (cell) cell.textContent = v.pickupBaseValid ? trimNum(v.pickupBase + ot) : "—";
+    }
+
+    const firstErr = drawerHost.querySelector('[data-rc-p96-pickup-err="first"]');
+    if (firstErr) {
+      firstErr.textContent = v.firstSpeedValid ? "" : tText(`请输入大于 0 且不超过 ${p96.pickupMaxSpeed} mm/s 的速度。`);
+      drawerHost.querySelector('[data-rc-p96-pickup="first"]')?.closest(".rc-p96-num-box")?.classList.toggle("is-error", !v.firstSpeedValid);
+    }
+    const secondErr = drawerHost.querySelector('[data-rc-p96-pickup-err="second"]');
+    if (secondErr) {
+      secondErr.textContent = v.secondSpeedValid ? "" : tText("请输入大于 0 且不超过一段速度的数值。");
+      drawerHost.querySelector('[data-rc-p96-pickup="second"]')?.closest(".rc-p96-num-box")?.classList.toggle("is-error", !v.secondSpeedValid);
+    }
+    const liftErr = drawerHost.querySelector('[data-rc-p96-pickup-err="lift"]');
+    if (liftErr) {
+      liftErr.textContent = v.liftSpeedValid ? "" : tText(`请输入大于 0 且不超过 ${p96.pickupMaxSpeed} mm/s 的速度。`);
+      drawerHost.querySelector('[data-rc-p96-pickup="lift"]')?.closest(".rc-p96-num-box")?.classList.toggle("is-error", !v.liftSpeedValid);
+    }
+
+    for (const el of drawerHost.querySelectorAll("[data-rc-p96-lz-err]")) {
+      el.hidden = v.lzValid;
+    }
+
+    const ejectErr = drawerHost.querySelector('[data-rc-p96-work-err="eject"]');
+    if (ejectErr) {
+      ejectErr.textContent = v.ejectValid ? "" : tText("请输入范围内的有效数值。");
+      drawerHost.querySelector('[data-rc-p96-work="eject"]')?.closest(".rc-p96-num-box")?.classList.toggle("is-error", !v.ejectValid);
+    }
+
+    const xyErr = drawerHost.querySelector('[data-rc-p96-work-err="xy"]');
+    if (xyErr) xyErr.hidden = v.xyValid;
+    drawerHost.querySelector('[data-rc-p96-work="x"]')?.closest(".rc-p96-num-box")?.classList.toggle("is-error", !v.xyValid);
+    drawerHost.querySelector('[data-rc-p96-work="y"]')?.closest(".rc-p96-num-box")?.classList.toggle("is-error", !v.xyValid);
+  }
+
+  function syncRecordSelectAllIndeterminate(s, ctx) {
+    const selAll = body.querySelector('[data-rc-rec-select-all="1"]');
+    if (!selAll) return;
+    const entries = buildRecordEntries(s, ctx);
+    const sel = getRecordSelectionState(entries);
+    selAll.checked = sel.allSelected;
+    selAll.indeterminate = sel.someSelected;
+  }
+
   overlay.addEventListener("change", (e) => {
     const stepCheck = e.target.closest("[data-rc-step-check]");
     if (stepCheck) {
@@ -3669,6 +5412,48 @@ function createRobotClientUI(host, actions) {
       if (stepCheck.checked) uiState.runSelectedSteps.add(id);
       else uiState.runSelectedSteps.delete(id);
       if (lastState) render(lastState, actions.getContext(), true);
+      return;
+    }
+    const recCheck = e.target.closest("[data-rc-rec-check]");
+    if (recCheck) {
+      const id = recCheck.dataset.rcRecCheck;
+      if (recCheck.checked) uiState.recordSelectedIds.add(id);
+      else uiState.recordSelectedIds.delete(id);
+      uiState.recordVersion++;
+      if (lastState) render(lastState, actions.getContext(), true);
+      return;
+    }
+    if (e.target.matches('[data-rc-rec-select-all="1"]')) {
+      if (lastState) {
+        const entries = buildRecordEntries(lastState, actions.getContext());
+        const sel = getRecordSelectionState(entries);
+        if (sel.allSelected) {
+          for (const item of entries) uiState.recordSelectedIds.delete(item.id);
+        } else {
+          for (const item of entries) uiState.recordSelectedIds.add(item.id);
+        }
+        uiState.recordVersion++;
+        render(lastState, actions.getContext(), true);
+      }
+      return;
+    }
+    if (e.target.matches("[data-rc-weigh-brand]")) {
+      uiState.maint.weighing.selectedBrand = e.target.value;
+      uiState.maint.version++;
+      if (lastState) render(lastState, actions.getContext(), true);
+      return;
+    }
+    if (e.target.matches("[data-rc-weigh-file]")) {
+      uiState.maint.weighing.selectedFile = e.target.value;
+      uiState.maint.version++;
+      if (lastState) render(lastState, actions.getContext(), true);
+    }
+  });
+
+  overlay.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.matches('[data-rc-maint-input="password"]')) {
+      e.preventDefault();
+      submitEngineerLogin();
     }
   });
 
@@ -3679,6 +5464,473 @@ function createRobotClientUI(host, actions) {
       return;
     }
     if (e.target.matches('input[type="checkbox"]') || e.target.matches('input[type="radio"]')) return;
+
+    // ── 执行记录页 (/record) 事件 ──
+    const recPresetBtn = e.target.closest("[data-rc-rec-preset]");
+    if (recPresetBtn) {
+      const preset = recPresetBtn.dataset.rcRecPreset;
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, "0");
+      const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+      const endStr = fmt(now);
+      const startDate = new Date(now);
+      if (preset === "7d") startDate.setDate(startDate.getDate() - 6);
+      else if (preset === "30d") startDate.setDate(startDate.getDate() - 29);
+      const startStr = fmt(startDate);
+      uiState.recordDateDraftStart = startStr;
+      uiState.recordDateDraftEnd = endStr;
+      const startEl = body.querySelector("#rcRecDateStart");
+      const endEl = body.querySelector("#rcRecDateEnd");
+      if (startEl) startEl.value = startStr;
+      if (endEl) endEl.value = endStr;
+      return;
+    }
+
+    const recActBtn = e.target.closest("[data-rc-rec-action]");
+    if (recActBtn) {
+      const ra = recActBtn.dataset.rcRecAction;
+      if (ra === "toggle-date-picker") {
+        if (e.target.closest('[data-rc-rec-action="clear-date-range"]')) return;
+        uiState.recordDatePickerOpen = !uiState.recordDatePickerOpen;
+        if (uiState.recordDatePickerOpen) {
+          uiState.recordDateDraftStart = uiState.recordDateStart || "2026-12-07";
+          uiState.recordDateDraftEnd = uiState.recordDateEnd || "2026-12-11";
+        }
+        uiState.recordVersion++;
+      } else if (ra === "close-date-picker") {
+        uiState.recordDatePickerOpen = false;
+        uiState.recordVersion++;
+      } else if (ra === "clear-date-range") {
+        uiState.recordDateStart = "";
+        uiState.recordDateEnd = "";
+        uiState.recordDatePickerOpen = false;
+        uiState.recordVersion++;
+      } else if (ra === "apply-date-range") {
+        const sVal = body.querySelector("#rcRecDateStart")?.value || "";
+        const eVal = body.querySelector("#rcRecDateEnd")?.value || "";
+        if (sVal && eVal && sVal > eVal) {
+          uiState.recordDateStart = eVal;
+          uiState.recordDateEnd = sVal;
+        } else {
+          uiState.recordDateStart = sVal;
+          uiState.recordDateEnd = eVal;
+        }
+        uiState.recordDatePickerOpen = false;
+        uiState.recordVersion++;
+      } else if (ra === "delete-selected") {
+        if (!lastState) return;
+        const entries = buildRecordEntries(lastState, actions.getContext());
+        const sel = getRecordSelectionState(entries);
+        if (!sel.canDelete) return;
+        uiState.recordConfirmDelete = true;
+        uiState.recordVersion++;
+      } else if (ra === "confirm-delete-cancel") {
+        uiState.recordConfirmDelete = false;
+        uiState.recordVersion++;
+      } else if (ra === "confirm-delete-ok") {
+        if (lastState) {
+          const entries = buildRecordEntries(lastState, actions.getContext());
+          const sel = getRecordSelectionState(entries);
+          for (const item of sel.selectedEntries) {
+            if (item.terminal) {
+              uiState.recordDeletedIds.add(item.id);
+              uiState.recordSelectedIds.delete(item.id);
+            }
+          }
+          showToast("删除成功");
+        }
+        uiState.recordConfirmDelete = false;
+        uiState.recordVersion++;
+      } else if (ra === "export-selected") {
+        if (!lastState) return;
+        const entries = buildRecordEntries(lastState, actions.getContext());
+        const sel = getRecordSelectionState(entries);
+        if (!sel.canExport) return;
+        const payload = sel.selectedEntries.map((item) => ({
+          id: item.id,
+          protocolName: item.protocolName,
+          status: getRecordStatusMeta(item.status).label,
+          commandPosition: `${item.currentStep}/${item.totalSteps}`,
+          startTime: item.startDate,
+          duration: formatRecordDurationHms(item.durationInSecond),
+          progress: `${Math.floor(item.progress * 100)}%`,
+        }));
+        const fileName = `openprep-run-records-${Date.now()}.json`;
+        triggerTextFileDownload(fileName, JSON.stringify(payload, null, 2), "application/json;charset=utf-8");
+        showToast(`实验记录已导出至：${fileName}`);
+        return;
+      } else if (ra === "reload-records") {
+        uiState.recordQuery = "";
+        uiState.recordDateStart = "";
+        uiState.recordDateEnd = "";
+        uiState.recordDeletedIds.clear();
+        uiState.recordSelectedIds.clear();
+        uiState.recordVersion++;
+        showToast("已重新加载执行记录");
+      }
+      if (lastState) render(lastState, actions.getContext(), true);
+      return;
+    }
+
+    if (uiState.recordDatePickerOpen && !e.target.closest(".rc-rec-date-wrap")) {
+      uiState.recordDatePickerOpen = false;
+      uiState.recordVersion++;
+      if (lastState) render(lastState, actions.getContext(), true);
+      return;
+    }
+
+    // ── 设备维护 (DeviceMaintenancePage / P96 / Weighing) 事件 ──
+    const p96TabBtn = e.target.closest("[data-rc-p96-tab]");
+    if (p96TabBtn) {
+      uiState.maint.p96.tab = Number(p96TabBtn.dataset.rcP96Tab) || 0;
+      uiState.maint.version++;
+      if (lastState) render(lastState, actions.getContext(), true);
+      return;
+    }
+
+    const p96ModeBtn = e.target.closest("[data-rc-p96-mode]");
+    if (p96ModeBtn) {
+      const [axisId, mode] = p96ModeBtn.dataset.rcP96Mode.split(":");
+      const ax = uiState.maint.p96.axes.find((a) => a.id === axisId);
+      if (ax && (mode === "relative" || mode === "absolute")) {
+        ax.mode = mode;
+        uiState.maint.version++;
+        if (lastState) render(lastState, actions.getContext(), true);
+      }
+      return;
+    }
+
+    const p96SpdDefBtn = e.target.closest("[data-rc-p96-spd-default]");
+    if (p96SpdDefBtn) {
+      const ax = uiState.maint.p96.axes.find((a) => a.id === p96SpdDefBtn.dataset.rcP96SpdDefault);
+      if (ax) {
+        ax.backendDefault = true;
+        ax.speed = String(ax.defaultSpeed);
+        uiState.maint.version++;
+        showToast(`${ax.id.toUpperCase()} 轴已恢复后端默认速度`);
+        if (lastState) render(lastState, actions.getContext(), true);
+      }
+      return;
+    }
+
+    const p96MoveBtn = e.target.closest("[data-rc-p96-move]");
+    if (p96MoveBtn) {
+      if (p96MoveBtn.disabled) return;
+      const [axisId, dirStr] = p96MoveBtn.dataset.rcP96Move.split(":");
+      const p96 = uiState.maint.p96;
+      const ax = p96.axes.find((a) => a.id === axisId);
+      if (!ax) return;
+      const val = parseFiniteInput(ax.value);
+      if (val === null) return;
+      let targetPos = ax.position;
+      if (dirStr === "abs") {
+        targetPos = Math.max(ax.min, Math.min(ax.max, val));
+      } else {
+        const dir = Number(dirStr) || 1;
+        targetPos = Math.max(ax.min, Math.min(ax.max, ax.position + dir * val));
+      }
+      ax.position = Number(targetPos.toFixed(2));
+      appendP96Log(
+        "INFO",
+        `轴 ${ax.id.toUpperCase()} ${dirStr === "abs" ? "绝对移动" : `相对移动 (${dirStr === "-1" ? "−" : "+"}${val} ${ax.unit})`} → ${ax.position.toFixed(2)} ${ax.unit} @ ${ax.speed} ${ax.speedUnit}`,
+      );
+      uiState.maint.version++;
+      showToast("操作成功");
+      if (lastState) render(lastState, actions.getContext(), true);
+      return;
+    }
+
+    const p96ResetBtn = e.target.closest("[data-rc-p96-reset]");
+    if (p96ResetBtn) {
+      const target = p96ResetBtn.dataset.rcP96Reset;
+      const p96 = uiState.maint.p96;
+      if (target === "all") {
+        for (const ax of p96.axes) {
+          ax.position = Number(ax.initial.toFixed(2));
+          ax.homed = true;
+        }
+        p96.needsReset = false;
+        appendP96Log("INFO", "执行全部复位完成：Z → X → Y → P → E 均已回零");
+      } else {
+        const ax = p96.axes.find((a) => a.id === target);
+        if (ax) {
+          ax.position = Number(ax.initial.toFixed(2));
+          ax.homed = true;
+          appendP96Log("INFO", `轴 ${ax.id.toUpperCase()} 复位完成：当前位置 ${ax.position.toFixed(2)} ${ax.unit}`);
+        }
+      }
+      uiState.maint.version++;
+      showToast("操作成功");
+      if (lastState) render(lastState, actions.getContext(), true);
+      return;
+    }
+
+    const p96LogKindBtn = e.target.closest("[data-rc-p96-log-kind]");
+    if (p96LogKindBtn) {
+      const kind = p96LogKindBtn.dataset.rcP96LogKind;
+      const p96 = uiState.maint.p96;
+      p96.logKind = kind;
+      const visibleFiles = kind === "err" ? p96.logFiles.filter((f) => f.kind === "err") : p96.logFiles;
+      if (visibleFiles.length && !visibleFiles.some((f) => f.fileName === p96.selectedLogFile)) {
+        p96.selectedLogFile = visibleFiles[0].fileName;
+      }
+      uiState.maint.version++;
+      if (lastState) render(lastState, actions.getContext(), true);
+      return;
+    }
+
+    const p96LogFileBtn = e.target.closest("[data-rc-p96-log-file]");
+    if (p96LogFileBtn) {
+      uiState.maint.p96.selectedLogFile = p96LogFileBtn.dataset.rcP96LogFile;
+      uiState.maint.version++;
+      if (lastState) render(lastState, actions.getContext(), true);
+      return;
+    }
+
+    const maintActBtn = e.target.closest("[data-rc-maint-action]");
+    if (maintActBtn) {
+      const ma = maintActBtn.dataset.rcMaintAction;
+      if (!ma) return;
+      const m = uiState.maint;
+      const p96 = m.p96;
+      const w = m.weighing;
+
+      if (ma === "toggle-obscure") {
+        m.obscure = !m.obscure;
+        m.version++;
+      } else if (ma === "login-submit") {
+        submitEngineerLogin();
+        return;
+      } else if (ma === "refresh-modules") {
+        m.refreshingModules = true;
+        m.version++;
+        if (lastState) render(lastState, actions.getContext(), true);
+        if (maintRefreshTimer) clearTimeout(maintRefreshTimer);
+        maintRefreshTimer = setTimeout(() => {
+          maintRefreshTimer = 0;
+          m.refreshingModules = false;
+          m.version++;
+          if (lastState) render(lastState, actions.getContext(), true);
+        }, 320);
+        return;
+      } else if (ma === "open-p96") {
+        m.activeDrawer = "p96";
+        p96.syncedAt = formatHmsClock();
+        m.version++;
+      } else if (ma === "open-weighing") {
+        m.activeDrawer = "weighing";
+        m.version++;
+      } else if (ma === "close-drawer") {
+        m.activeDrawer = null;
+        m.confirmDialog = null;
+        if (weighingSampleTimer) {
+          clearTimeout(weighingSampleTimer);
+          weighingSampleTimer = 0;
+          w.sampling = false;
+        }
+        m.version++;
+      } else if (ma === "p96-stop-all") {
+        appendP96Log("WARN", "已下发全部停止指令，所有运动轴已安全急停");
+        m.version++;
+        showToast("操作成功");
+      } else if (ma === "p96-toggle-logs") {
+        if (e.target.closest('[data-rc-maint-action="p96-clear-logs"]')) return;
+        p96.logsExpanded = !p96.logsExpanded;
+        m.version++;
+      } else if (ma === "p96-clear-logs") {
+        p96.logs = [];
+        p96.downloadStatus = "";
+        m.version++;
+      } else if (ma === "p96-refresh-logs") {
+        appendP96Log("INFO", "已刷新操作记录与日志文件列表");
+        m.version++;
+        showToast("日志已刷新");
+      } else if (ma === "p96-download-logs") {
+        const lines = p96.logs.map((l) => `[${l.ts}] [${l.level}] ${l.msg}`).join("\n");
+        triggerTextFileDownload(p96.selectedLogFile || "p96-maintenance.log", lines || "# empty log\n");
+        p96.downloadStatus = "日志已保存";
+        m.version++;
+        showToast("操作成功");
+      } else if (ma === "p96-refresh-params") {
+        const v = validateP96Parameters();
+        if (v.anyDirty) {
+          m.confirmDialog = {
+            title: "放弃未保存的修改？",
+            description: "",
+            confirmLabel: "确认",
+            cancelLabel: "取消",
+            kind: "p96-discard-refresh",
+          };
+          m.version++;
+        } else {
+          resetP96ParamsDraftToBaseline();
+          appendP96Log("INFO", "已重新获取 P96 移液器参数快照");
+          m.version++;
+          showToast("操作成功");
+        }
+      } else if (ma === "p96-save-params") {
+        const v = validateP96Parameters();
+        if (!v.canSave) return;
+        if (v.posDirty) {
+          m.confirmDialog = {
+            title: "确认保存参数修改？",
+            description: "",
+            confirmLabel: "保存修改",
+            cancelLabel: "取消",
+            kind: "p96-save-confirm",
+          };
+          m.version++;
+        } else {
+          commitP96ParameterChanges();
+        }
+      } else if (ma === "p96-restore-pickup-depth") {
+        m.confirmDialog = {
+          title: "填入默认值",
+          description: `源配置默认值为 ${trimNum(p96.pickupBaseDefault)} mm。请确认适用于此设备，填入后需保存才生效。`,
+          confirmLabel: "确认",
+          cancelLabel: "取消",
+          kind: "p96-restore-depth",
+        };
+        m.version++;
+      } else if (ma === "p96-restore-pickup-speed") {
+        m.confirmDialog = {
+          title: "填入默认速度",
+          description: `一段默认速度为 ${p96.pickupFirstDefault} mm/s，二段为 ${p96.pickupSecondDefault} mm/s。请确认适用于此设备，填入后需保存才生效。`,
+          confirmLabel: "确认",
+          cancelLabel: "取消",
+          kind: "p96-restore-speed",
+        };
+        m.version++;
+      } else if (ma === "p96-toggle-xy-segments") {
+        p96.xySegmentsOpen = !p96.xySegmentsOpen;
+        m.version++;
+      } else if (ma === "weigh-brand-blocked") {
+        showToast(w.connection === "connecting" || w.connection === "reconnecting" || w.sampling ? "天平操作处理中，请稍后再选择品牌" : "请先关闭连接，再选择品牌");
+        return;
+      } else if (ma === "weigh-connect") {
+        startWeighingConnect(false);
+        return;
+      } else if (ma === "weigh-disconnect") {
+        if (weighingConnectTimer) {
+          clearTimeout(weighingConnectTimer);
+          weighingConnectTimer = 0;
+        }
+        if (weighingSampleTimer) {
+          clearTimeout(weighingSampleTimer);
+          weighingSampleTimer = 0;
+        }
+        w.connection = "disabled";
+        w.detectedBrand = null;
+        w.measurement = null;
+        w.weightMg = null;
+        w.sampledAt = "";
+        w.sampling = false;
+        w.controlNotice = "";
+        m.version++;
+        showToast("操作成功");
+      } else if (ma === "weigh-reconnect") {
+        startWeighingConnect(true);
+        return;
+      } else if (ma === "weigh-fan-readonly") {
+        showToast("暂未接入");
+        return;
+      } else if (ma === "weigh-zero") {
+        m.confirmDialog = {
+          title: "清零",
+          description: "将改变天平的零点或皮重，请确认当前载荷符合操作要求。",
+          confirmLabel: "确认",
+          cancelLabel: "取消",
+          kind: "weigh-zero",
+        };
+        m.version++;
+      } else if (ma === "weigh-tare") {
+        m.confirmDialog = {
+          title: "去皮",
+          description: "将改变天平的零点或皮重，请确认当前载荷符合操作要求。",
+          confirmLabel: "确认",
+          cancelLabel: "取消",
+          kind: "weigh-tare",
+        };
+        m.version++;
+      } else if (ma === "weigh-sample") {
+        if (w.connection !== "connected" || w.sampling) return;
+        w.sampling = true;
+        w.sampleCancelled = false;
+        w.sampleError = "";
+        w.measurement = "unstable";
+        m.version++;
+        if (lastState) render(lastState, actions.getContext(), true);
+        weighingSampleTimer = setTimeout(() => {
+          weighingSampleTimer = 0;
+          if (!uiState.engineerUnlocked) return;
+          w.sampling = false;
+          w.measurement = "stable";
+          const val = Number((w.rawWeightMg - w.tareOffsetMg + (Math.random() - 0.5) * 0.04).toFixed(2));
+          const ts = formatFullDateTime();
+          w.weightMg = val;
+          w.sampledAt = ts;
+          w.sampleSequence += 1;
+          w.completedSample = { weightMg: val, sampledAt: ts, sequence: w.sampleSequence };
+          m.version++;
+          showToast("操作成功");
+          if (lastState) render(lastState, actions.getContext(), true);
+        }, 650);
+        return;
+      } else if (ma === "weigh-sample-cancel") {
+        if (weighingSampleTimer) {
+          clearTimeout(weighingSampleTimer);
+          weighingSampleTimer = 0;
+        }
+        w.sampling = false;
+        w.sampleCancelled = true;
+        w.measurement = w.connection === "connected" ? "stable" : null;
+        m.version++;
+      } else if (ma === "weigh-refresh-files") {
+        w.exportStatus = "";
+        m.version++;
+        showToast("已刷新 CSV 文件列表");
+      } else if (ma === "weigh-export-file") {
+        const fname = w.selectedFile || w.exportFiles[0]?.name;
+        if (!fname) return;
+        const csv = `timestamp,brand,weight_mg,status\n${formatFullDateTime()},${w.detectedBrand || w.selectedBrand},${(w.weightMg ?? 0).toFixed(2)},stable\n`;
+        triggerTextFileDownload(fname, csv, "text/csv;charset=utf-8");
+        w.exportStatus = "CSV 文件已保存";
+        m.version++;
+        showToast("CSV 文件已保存");
+      } else if (ma === "confirm-cancel") {
+        m.confirmDialog = null;
+        m.version++;
+      } else if (ma === "confirm-ok") {
+        const kind = m.confirmDialog?.kind;
+        m.confirmDialog = null;
+        if (kind === "p96-discard-refresh") {
+          resetP96ParamsDraftToBaseline();
+          appendP96Log("INFO", "已放弃未保存修改并重新获取参数");
+          m.version++;
+          showToast("操作成功");
+        } else if (kind === "p96-save-confirm") {
+          commitP96ParameterChanges();
+        } else if (kind === "p96-restore-depth") {
+          p96.pickupBaseDraft = String(p96.pickupBaseDefault);
+          m.version++;
+        } else if (kind === "p96-restore-speed") {
+          p96.pickupFirstDraft = String(p96.pickupFirstDefault);
+          p96.pickupSecondDraft = String(p96.pickupSecondDefault);
+          p96.pickupLiftDraft = String(p96.pickupLiftDefault);
+          m.version++;
+        } else if (kind === "weigh-zero" || kind === "weigh-tare") {
+          w.tareOffsetMg = w.rawWeightMg;
+          w.weightMg = 0.0;
+          w.sampledAt = formatFullDateTime();
+          w.controlNotice = "success";
+          m.version++;
+          showToast("操作成功");
+        }
+      }
+
+      if (lastState) render(lastState, actions.getContext(), true);
+      return;
+    }
 
     const drawerAct = e.target.closest("[data-rc-drawer-action]");
     if (drawerAct) {
@@ -3924,6 +6176,8 @@ function createRobotClientUI(host, actions) {
       uiState.protoMenuId = "";
       uiState.previewMenuOpen = false;
       uiState.runModuleMenuId = "";
+      uiState.recordDatePickerOpen = false;
+      uiState.recordConfirmDelete = false;
       if (!e.target.closest("[data-rc-action]") && !e.target.closest("[data-rc-go]") && !e.target.closest("[data-rc-preview]")) {
         if (lastState) render(lastState, actions.getContext(), true);
         return;
@@ -3959,8 +6213,12 @@ function createRobotClientUI(host, actions) {
     }
     const langBtn = e.target.closest("[data-rc-lang]");
     if (langBtn) {
-      uiState.lang = langBtn.dataset.rcLang;
-      showToast(uiState.lang === "zh" ? "界面语言：简体中文" : "Language: English (Demo)");
+      uiState.lang = langBtn.dataset.rcLang === "en" ? "en" : "zh";
+      try {
+        localStorage.setItem("openprep_ui_lang", uiState.lang);
+      } catch {}
+      syncChromeI18n();
+      showToast(uiState.lang === "zh" ? "界面语言：简体中文" : "Language: English");
       if (lastState) render(lastState, actions.getContext(), true);
       return;
     }
@@ -4133,9 +6391,17 @@ function createRobotClientUI(host, actions) {
       uiState.buzzerOn = !uiState.muted;
     } else if (act === "unlock-engineer") {
       uiState.engineerUnlocked = true;
-      showToast("已进入工程师维护模式");
+      uiState.maint.version++;
+      showToast("已进入工程师设备维护模式");
     } else if (act === "lock-engineer") {
+      clearMaintTimers();
       uiState.engineerUnlocked = false;
+      uiState.maint.password = "";
+      uiState.maint.obscure = true;
+      uiState.maint.activeDrawer = null;
+      uiState.maint.confirmDialog = null;
+      uiState.maint.weighing.sampling = false;
+      uiState.maint.version++;
     } else if (act === "unlock-screen") {
       go(uiState.prevRoute || "/home");
       return;
@@ -4203,23 +6469,83 @@ function createRobotClientUI(host, actions) {
     if (e.target.matches('[data-rc-search="protocol"]')) {
       uiState.searchQuery = e.target.value;
       const listEl = body.querySelector('[data-rc-list="protocol"]');
-      if (listEl) listEl.innerHTML = renderProtocolListHtml();
-      else if (lastState) render(lastState, actions.getContext(), true);
+      if (listEl) {
+        listEl.innerHTML = renderProtocolListHtml();
+        applyI18n(listEl);
+      } else if (lastState) render(lastState, actions.getContext(), true);
     } else if (e.target.matches('[data-rc-search="record"]')) {
       uiState.recordQuery = e.target.value;
       const listEl = body.querySelector('[data-rc-list="record"]');
-      if (listEl && lastState) listEl.innerHTML = renderRecordListHtml(lastState, actions.getContext());
-      else if (lastState) render(lastState, actions.getContext(), true);
+      const actEl = body.querySelector('[data-rc-rec-actions="1"]');
+      if (listEl && lastState) {
+        const ctx = actions.getContext();
+        listEl.innerHTML = renderRecordListHtml(lastState, ctx);
+        applyI18n(listEl);
+        if (actEl) {
+          actEl.innerHTML = renderRecordActionsHtml(buildRecordEntries(lastState, ctx));
+          applyI18n(actEl);
+        }
+        syncRecordSelectAllIndeterminate(lastState, ctx);
+      } else if (lastState) render(lastState, actions.getContext(), true);
     } else if (e.target.matches('[data-rc-search="run-log"]')) {
       uiState.runLogSearch = e.target.value;
       if (lastState) tryPatchRunDetailInPlace(lastState, actions.getContext());
+    } else if (e.target.matches("[data-rc-maint-input]")) {
+      const field = e.target.dataset.rcMaintInput;
+      const m = uiState.maint;
+      if (field === "account") m.account = e.target.value;
+      else if (field === "password") m.password = e.target.value;
+      m.invalidLogin = false;
+      m.loginError = "";
+      const errEl = body.querySelector('[data-rc-maint-login-err="1"]');
+      if (errEl) errEl.hidden = true;
+      const submitBtn = body.querySelector('[data-rc-maint-action="login-submit"]');
+      if (submitBtn) submitBtn.disabled = !(m.account.trim().length > 0 && m.password.length > 0 && !m.validating);
+    } else if (e.target.matches("[data-rc-p96-axis-val]")) {
+      const axisId = e.target.dataset.rcP96AxisVal;
+      const ax = uiState.maint.p96.axes.find((a) => a.id === axisId);
+      if (ax) {
+        ax.value = e.target.value;
+        patchP96AxisRowInPlace(axisId);
+      }
+    } else if (e.target.matches("[data-rc-p96-axis-spd]")) {
+      const axisId = e.target.dataset.rcP96AxisSpd;
+      const ax = uiState.maint.p96.axes.find((a) => a.id === axisId);
+      if (ax) {
+        ax.speed = e.target.value;
+        ax.backendDefault = false;
+        patchP96AxisRowInPlace(axisId);
+      }
+    } else if (e.target.matches("[data-rc-p96-param]")) {
+      const key = e.target.dataset.rcP96Param;
+      uiState.maint.p96.paramsDraft[key] = e.target.value;
+      patchP96ParameterValidationInPlace();
+    } else if (e.target.matches("[data-rc-p96-pickup]")) {
+      const which = e.target.dataset.rcP96Pickup;
+      const p96 = uiState.maint.p96;
+      if (which === "base") p96.pickupBaseDraft = e.target.value;
+      else if (which === "first") p96.pickupFirstDraft = e.target.value;
+      else if (which === "second") p96.pickupSecondDraft = e.target.value;
+      else if (which === "lift") p96.pickupLiftDraft = e.target.value;
+      patchP96ParameterValidationInPlace();
+    } else if (e.target.matches("[data-rc-p96-lz]")) {
+      const key = e.target.dataset.rcP96Lz;
+      uiState.maint.p96.liquidZDraft[key] = e.target.value;
+      patchP96ParameterValidationInPlace();
+    } else if (e.target.matches("[data-rc-p96-work]")) {
+      const which = e.target.dataset.rcP96Work;
+      const p96 = uiState.maint.p96;
+      if (which === "eject") p96.ejectSpeedDraft = e.target.value;
+      else if (which === "x") p96.xySpeedDraft.x = e.target.value;
+      else if (which === "y") p96.xySpeedDraft.y = e.target.value;
+      patchP96ParameterValidationInPlace();
     }
   });
 
   function setFullscreen(flag) {
     uiState.fullscreen = flag;
     overlay.classList.toggle("is-fullscreen", flag);
-    fsBtn.textContent = flag ? "还原屏幕 ⤡" : "全屏 ⤢";
+    syncChromeI18n();
     applyScreenTransform();
   }
 
@@ -4232,13 +6558,19 @@ function createRobotClientUI(host, actions) {
       if (lastState) render(lastState, actions.getContext(), true);
     } else {
       cancelStartProtocolTimer();
+      clearMaintTimers();
       setFullscreen(false);
       uiState.notifOpen = false;
       uiState.modCtrl.drawer = null;
+      uiState.maint.activeDrawer = null;
+      uiState.maint.confirmDialog = null;
+      uiState.maint.weighing.sampling = false;
       uiState.runDeckFullscreen = false;
       uiState.protoMenuId = "";
       uiState.previewMenuOpen = false;
       uiState.runModuleMenuId = "";
+      uiState.recordDatePickerOpen = false;
+      uiState.recordConfirmDelete = false;
       if (lastState) render(lastState, actions.getContext(), true);
       applyScreenTransform();
     }
@@ -4248,6 +6580,7 @@ function createRobotClientUI(host, actions) {
     return {
       playing: actions.getContext().playing,
       theme: uiState.theme,
+      lang: uiState.lang,
       hoodOn: uiState.hoodOn,
       uvOn: uiState.uvOn,
       lightOn: uiState.lightOn,
@@ -4258,7 +6591,9 @@ function createRobotClientUI(host, actions) {
 
   function formatStatusBarClock() {
     const now = new Date();
-    const weekdays = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
+    const weekdays = uiState.lang === "en"
+      ? ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+      : ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
     const hh = String(now.getHours()).padStart(2, "0");
     const mm = String(now.getMinutes()).padStart(2, "0");
     const ss = String(now.getSeconds()).padStart(2, "0");
@@ -4277,6 +6612,17 @@ function createRobotClientUI(host, actions) {
     }
     const runClockEl = body.querySelector(".rc-run-clock");
     if (runClockEl) runClockEl.textContent = text;
+
+    const w = uiState.maint.weighing;
+    if (uiState.engineerUnlocked && uiState.maint.activeDrawer === "weighing" && w.connection === "connected" && !w.sampling) {
+      const jitter = (Math.random() - 0.5) * 0.02;
+      w.weightMg = Number((w.rawWeightMg - w.tareOffsetMg + jitter).toFixed(2));
+      w.sampledAt = formatFullDateTime();
+      const numEl = drawerHost.querySelector(".rc-weigh-val-num");
+      if (numEl) numEl.textContent = w.weightMg.toFixed(2);
+      const timeEl = drawerHost.querySelector(".rc-weigh-sample-time");
+      if (timeEl) timeEl.textContent = tText(`采样时间 ${w.sampledAt}`);
+    }
   }, 1000);
 
   return { setOpen, setScreenTransform, render, getSnapshot, get open() { return visible; } };
