@@ -2116,7 +2116,7 @@ td select:focus {
   color: var(--rc-ink);
 }
 
-/* ── Protocol Preview / Check Page (aligned with prepall-robot-client ProtocolPreviewPage) ── */
+/* ── Protocol Preview / Check Page (aligned with openprep-robot-client ProtocolPreviewPage) ── */
 .rc-pv-page {
   position: relative;
   height: 100%;
@@ -2612,7 +2612,7 @@ td select:focus {
   to { transform: rotate(360deg); }
 }
 
-/* ── PrepAll Deck Board & Stack Board (strictly aligned with PADeckFrame / PADeckView / PALaneView / PaStackDeck) ── */
+/* ── OpenPrep Deck Board & Stack Board (strictly aligned with PADeckFrame / PADeckView / PALaneView / PaStackDeck) ── */
 .rc-pa-deck-frame {
   position: relative;
   flex: 1;
@@ -3062,7 +3062,7 @@ td select:focus {
   display: flex;
 }
 
-/* ── Run Detail / Execution Page (strictly aligned with prepall-robot-client PrepAllRunDetailPage) ── */
+/* ── Run Detail / Execution Page (strictly aligned with openprep-robot-client OpenPrepRunDetailPage) ── */
 .rc-run-page {
   position: relative;
   height: 100%;
@@ -3180,7 +3180,7 @@ td select:focus {
   display: flex;
 }
 
-/* ── Tab 0: 步骤详情 (PrepAllRunStepList) ── */
+/* ── Tab 0: 步骤详情 (OpenPrepRunStepList) ── */
 .rc-step-split {
   flex: 1;
   min-height: 0;
@@ -3856,7 +3856,7 @@ td select:focus {
   width: 138px;
 }
 
-/* ── Tab 3: 日志记录 (PrepAllRunLogView) ── */
+/* ── Tab 3: 日志记录 (OpenPrepRunLogView) ── */
 .rc-log-box {
   flex: 1;
   min-height: 0;
@@ -5984,7 +5984,7 @@ body.stage-mode #scene > .hint {
   }
 }
 
-/* ── Strict Alignment: DevicePage (prepall-robot-client/lib/home/device_page) ── */
+/* ── Strict Alignment: DevicePage (openprep-robot-client/lib/home/device_page) ── */
 .rc-device-page {
   gap: 16px;
 }
@@ -6163,7 +6163,7 @@ body.stage-mode #scene > .hint {
   font-size: 12.5px;
 }
 
-/* ── Strict Alignment: SettingsOutletTab & SettingsCommonWidget (prepall-robot-client) ── */
+/* ── Strict Alignment: SettingsOutletTab & SettingsCommonWidget (openprep-robot-client) ── */
 .rc-body.is-settings-route {
   padding: 0;
   overflow: hidden;
@@ -6520,7 +6520,7 @@ body.stage-mode #scene > .hint {
   color: #666666;
 }
 
-/* ── Strict Alignment: Top Status Bar (prepall-robot-client HomeTabsOuterWidget) ── */
+/* ── Strict Alignment: Top Status Bar (openprep-robot-client HomeTabsOuterWidget) ── */
 .rc-statusbar {
   padding: 12px 20px;
   gap: 18px;
@@ -6912,7 +6912,7 @@ body.stage-mode #scene > .hint {
   border-color: #31da9f;
 }
 
-/* ── 设备维护页面 (严格对齐 prepall-robot-client DeviceMaintenancePage / P96MaintenanceDrawer / WeighingPanel) ── */
+/* ── 设备维护页面 (严格对齐 openprep-robot-client DeviceMaintenancePage / P96MaintenanceDrawer / WeighingPanel) ── */
 .rc-maint-login-wrap {
   min-height: 100%;
   display: flex;
@@ -8464,7 +8464,7 @@ body.stage-mode #scene > .hint {
   gap: 10px;
 }
 
-/* ── 执行记录页 (/record) — 严格对齐 prepall-robot-client ProtocolRunRecordPageWidget / ExecutionRecordCard ── */
+/* ── 执行记录页 (/record) — 严格对齐 openprep-robot-client ProtocolRunRecordPageWidget / ExecutionRecordCard ── */
 .rc-record-page {
   position: relative;
   display: flex;

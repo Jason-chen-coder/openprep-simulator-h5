@@ -3,7 +3,7 @@
 // - Soft Highlight Bloom (Dual-stage separable Gaussian) for emissive status strips & cabin LEDs
 // - AgX Filmic Tone Mapping + subtle studio vignette + FXAA edge smoothing
 // 100% self-contained, zero external CDN dependencies, automatic graceful fallback.
-window.PrepAllPostFX = (() => {
+window.OpenPrepPostFX = (() => {
   function createPostFX(T, renderer) {
     const gl = renderer.getContext();
     const isWebGL2 = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;
@@ -478,7 +478,7 @@ window.PrepAllPostFX = (() => {
         renderer.setRenderTarget(null);
         renderer.render(compositePass.scene, fsCamera);
       } catch (err) {
-        console.warn('[PrepAllPostFX] Fallback to direct render:', err);
+        console.warn('[OpenPrepPostFX] Fallback to direct render:', err);
         enabled = false;
         renderer.setRenderTarget(null);
         renderer.toneMapping = prevToneMapping;

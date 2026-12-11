@@ -221,7 +221,7 @@ function createLabwareLibrary(rootEl, options = {}) {
       <div class="lw-lib-shell">
         <div class="lw-lib-head">
           <div>
-            <small>PREPALL LABWARE CATALOG · 点击查看参数与 3D 模型</small>
+            <small>OPENPREP LABWARE CATALOG · 点击查看参数与 3D 模型</small>
             <h1>耗材库 <span class="lw-count-badge">${filtered.length} / ${allDetails.length}</span></h1>
           </div>
           <div class="lw-lib-tools">

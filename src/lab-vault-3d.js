@@ -1,5 +1,5 @@
-// 3D Cleanroom Labware Vault (6 illuminated shelves holding all 67 real-scale PrepALL consumables)
-window.PrepAllLabVault = (() => {
+// 3D Cleanroom Labware Vault (6 illuminated shelves holding all 67 real-scale OpenPrep consumables)
+window.OpenPrepLabVault = (() => {
   const getCatalog = () =>
     typeof LABWARE_CATALOG !== "undefined" ? LABWARE_CATALOG : window.LABWARE_CATALOG;
   const getLabware3D = () =>
@@ -748,7 +748,7 @@ window.PrepAllLabVault = (() => {
     reflectionProxyMesh.computeBoundingSphere?.();
 
     // Merge static cabinet frame meshes by material to cut ~55 draw calls to ~8
-    window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, frameGroup, {
+    window.OpenPrepGeomOpt?.mergeStaticMeshes?.(T, frameGroup, {
       exclude: [headerDisplay, cabinetHitbox, reflectionProxyMesh, ...shelfRecords.map((s) => s.ledBar)],
       mergeTransparent: true,
     });
@@ -776,7 +776,7 @@ window.PrepAllLabVault = (() => {
         rec.builtModel = built;
         if (rec.dimmed) applySlotDimState(rec, true);
       } catch (err) {
-        console.warn("[PrepAllLabVault] Failed to build 3D labware:", rec.loadName, err);
+        console.warn("[OpenPrepLabVault] Failed to build 3D labware:", rec.loadName, err);
       }
     }
 

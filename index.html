@@ -642,14 +642,14 @@
             if (statusEl) statusEl.textContent = "SYSTEM ONLINE · 数字孪生工作站就绪";
           }
           modOrder.forEach(function (m) { setModuleState(m, "done"); });
-          window.PrepAllLiquidGlass?.refreshAll?.();
+          window.OpenPrepLiquidGlass?.refreshAll?.();
           setTimeout(function () {
             document.body.classList.remove("is-booting");
             if (splash) splash.classList.add("is-exiting");
-            window.PrepAllLiquidGlass?.refreshAll?.();
+            window.OpenPrepLiquidGlass?.refreshAll?.();
             setTimeout(function () {
               if (splash && splash.parentNode) splash.parentNode.removeChild(splash);
-              window.PrepAllLiquidGlass?.refreshAll?.();
+              window.OpenPrepLiquidGlass?.refreshAll?.();
             }, 720);
           }, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 80 : 340);
         }
@@ -923,15 +923,15 @@
 
         <section class="drawer-pane" data-drawer="refs" hidden>
           <div class="refs-cards">
-            <figure><img loading="lazy" src="assets/reference/prepall.png" alt="OpenPrep 整机参考图" /><figcaption>OpenPrep 整机</figcaption></figure>
+            <figure><img loading="lazy" src="assets/reference/openprep.png" alt="OpenPrep 整机参考图" /><figcaption>OpenPrep 整机</figcaption></figure>
             <figure><img loading="lazy" src="assets/reference/buffer_module_s2.png" alt="2 层堆栈架 s2 参考图" /><figcaption>堆栈架 s2 (2 层)</figcaption></figure>
             <figure><img loading="lazy" src="assets/reference/buffer_module_s3.png" alt="3 层堆栈架 s3 参考图" /><figcaption>堆栈架 s3 (3 层)</figcaption></figure>
             <figure><img loading="lazy" src="assets/reference/buffer_module_s5.png" alt="5 层堆栈架 s5 参考图" /><figcaption>堆栈架 s5 (5 层)</figcaption></figure>
             <figure><img loading="lazy" src="assets/reference/thermocycler.png" alt="PCR 模块参考图" /><figcaption>PCR 模块</figcaption></figure>
             <figure><img loading="lazy" src="assets/reference/temperature.png" alt="温控模块参考图" /><figcaption>温控模块</figcaption></figure>
             <figure><img loading="lazy" src="assets/reference/heater_shaker.png" alt="加热振荡模块参考图" /><figcaption>加热振荡模块</figcaption></figure>
-            <figure><img loading="lazy" src="assets/hardware/robot1-pipette.png" alt="LHS 移液器悬臂与针筒排布" /><figcaption>移液器</figcaption></figure>
-            <figure><img loading="lazy" src="assets/hardware/robot2-gripper.png" alt="LHS 抓手横梁与夹指" /><figcaption>抓手总成</figcaption></figure>
+            <figure><img loading="lazy" src="assets/hardware/robot1-pipette.png" alt="移液器悬臂与针筒排布" /><figcaption>移液器</figcaption></figure>
+            <figure><img loading="lazy" src="assets/hardware/robot2-gripper.png" alt="抓手横梁与夹指" /><figcaption>抓手总成</figcaption></figure>
             <figure><img loading="lazy" src="assets/hardware/gripper-tool.png" alt="两根侧伸折弯夹指与末端夹持面" /><figcaption>侧向夹持夹具</figcaption></figure>
           </div>
         </section>

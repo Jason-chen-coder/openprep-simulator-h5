@@ -25,10 +25,10 @@ const LabwareDetailModel = (() => {
     thermocyclerModuleV2: '热循环模块(AlphaTool)',
     transportModuleSenderV1: '级联发送模块(AlphaTool)',
     transportModuleReceiverV1: '级联接收模块(AlphaTool)',
-    prepAllTiltModuleV1: '倾斜模块(PrepAll)',
-    prepAllTemperatureModuleV1: '温控模块(PrepAll)',
-    prepAllThermocyclerModuleV1: '热循环模块(PrepAll)',
-    prepAllHeaterShakerModuleV1: '加热振荡模块(PrepAll)',
+    openPrepTiltModuleV1: '倾斜模块(OpenPrep)',
+    openPrepTemperatureModuleV1: '温控模块(OpenPrep)',
+    openPrepThermocyclerModuleV1: '热循环模块(OpenPrep)',
+    openPrepHeaterShakerModuleV1: '加热振荡模块(OpenPrep)',
   };
 
   function toNum(value) {

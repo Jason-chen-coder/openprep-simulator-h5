@@ -6,7 +6,7 @@
 // - Interactive buttons, dock controls, badges & tabs use WebGL2 tinted/clear Liquid Glass with full
 //   spring hover swell, press GLOW, rubber-band PULL, and COHESION fusion at 60-120fps.
 // - Never repaints backdrops mid-drag; settles cleanly once camera stops moving.
-window.PrepAllLiquidGlass = (() => {
+window.OpenPrepLiquidGlass = (() => {
   const core = window.LiquidGlassCore;
   if (!core) {
     return {

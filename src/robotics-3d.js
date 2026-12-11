@@ -1,7 +1,7 @@
-// High-detail Industrial 3D Builders for PrepALL Gantry, Flex-8 Pipettor & Rotating Barcode Gripper
+// High-detail Industrial 3D Builders for OpenPrep Gantry, Flex-8 Pipettor & Rotating Barcode Gripper
 // Strictly aligned to DeckModel's gantryLift, parkHeight, nozzle TCP, gripper rotation (s.gripR),
 // and barcode scanner optics.
-window.PrepAllRobotics = (() => {
+window.OpenPrepRobotics = (() => {
   function box(T, parent, x, y, z, w, h, d, mat) {
     const m = new T.Mesh(new T.BoxGeometry(w, h, d), mat);
     m.position.set(x, y, z);
@@ -174,7 +174,7 @@ window.PrepAllRobotics = (() => {
     loop.position.set(chainX0, railY + 37, chainZ);
     gantryGroup.add(loop);
 
-    window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, gantryGroup, { mergeTransparent: false });
+    window.OpenPrepGeomOpt?.mergeStaticMeshes?.(T, gantryGroup, { mergeTransparent: false });
   }
 
   function buildFlex8Assembly(T, mats, root, bounds, model, cabinet, onTextureReady) {
@@ -403,8 +403,8 @@ window.PrepAllRobotics = (() => {
     endLabel.castShadow = false;
     beam.add(endLabel);
 
-    window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, bridge, { exclude: [slide, beam], mergeTransparent: false });
-    window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, beam, { exclude: [endLabel], mergeTransparent: false });
+    window.OpenPrepGeomOpt?.mergeStaticMeshes?.(T, bridge, { exclude: [slide, beam], mergeTransparent: false });
+    window.OpenPrepGeomOpt?.mergeStaticMeshes?.(T, beam, { exclude: [endLabel], mergeTransparent: false });
 
     // Internal Y-carriage slide block tucked inside beam
     box(T, slide, 0, beamBot + 24 + model.gantryLift, 32, 42, 22, 64, mats.anodizedCharcoal);
@@ -428,8 +428,8 @@ window.PrepAllRobotics = (() => {
     for (let fi = -2; fi <= 2; fi++) {
       box(T, headFallback, 4 + fi * 8.5, beamTopLocal + 64.5, 22, 2.2, 3.6, 54, mats.anodizedCharcoal);
     }
-    if (window.PrepAllMaterials?.createHardwarePlaqueTexture) {
-      const flexPlaqueTex = window.PrepAllMaterials.createHardwarePlaqueTexture(
+    if (window.OpenPrepMaterials?.createHardwarePlaqueTexture) {
+      const flexPlaqueTex = window.OpenPrepMaterials.createHardwarePlaqueTexture(
         T,
         'FLEX-8 PIPETTOR',
         '8-CH INDEPENDENT · 1-1000 µL',
@@ -452,7 +452,7 @@ window.PrepAllRobotics = (() => {
       flexPlaque.castShadow = false;
       headFallback.add(flexPlaque);
     }
-    window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, headFallback, { mergeTransparent: false });
+    window.OpenPrepGeomOpt?.mergeStaticMeshes?.(T, headFallback, { mergeTransparent: false });
 
     const boardFinish = new T.MeshStandardMaterial({
       color: 0x1c4a6e,
@@ -524,7 +524,7 @@ window.PrepAllRobotics = (() => {
       rod(T, motor, motorX, beamTopLocal + 62.2, 0, 2.1, 2.1, 1.4, mats.chromeRail, 12);
       box(T, motor, motorX, beamTopLocal + 6, 0, 9.5, 4, 7.6, mats.brushedSilver);
       box(T, motor, motorX + side * 3.8, beamTopLocal + 52, 0, 2.4, 5.2, 3.2, mats.isolatorWhite);
-      window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, motor, { mergeTransparent: false });
+      window.OpenPrepGeomOpt?.mergeStaticMeshes?.(T, motor, { mergeTransparent: false });
 
       // B) Stationary hanging 4+4 CNC vertical channel housing + chrome MGN rail + PCB + syringe barrel (moves only in Y!)
       const shoe = new T.Group();
@@ -583,7 +583,7 @@ window.PrepAllRobotics = (() => {
       box(T, shoe, side * 9.5, housingBot + 3.5, 0, 19, 5.4, 6.4, mats.anodizedDark);
       rod(T, shoe, 0, housingBot + 3.5, 0, 3.8, 3.8, 5.8, mats.trimDark, 16);
       rod(T, shoe, 0, housingBot + 0.6, 0, 3.4, 3.4, 1.2, mats.brushedSilver, 16);
-      window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, shoe, { mergeTransparent: false });
+      window.OpenPrepGeomOpt?.mergeStaticMeshes?.(T, shoe, { mergeTransparent: false });
 
       // C) Compact nozzle sleeve, Viton O-ring seal & chrome stepped mandrel (bottom tip at exact local y = 0; moves in Y and Z!)
       const spindle = new T.Group();
@@ -612,7 +612,7 @@ window.PrepAllRobotics = (() => {
       guides.push(guideRail);
     }
 
-    window.PrepAllModelSlots?.registerSlot('pipette_head', flex, headFallback, {
+    window.OpenPrepModelSlots?.registerSlot('pipette_head', flex, headFallback, {
       bounds: { w: 68, h: 66, d: 120, offset: [0, 34, 32] },
       anchor: 'bottom',
     });
@@ -844,14 +844,14 @@ window.PrepAllRobotics = (() => {
       for (const bx of [-12, 0, 12]) {
         rod(T, g, bx, 6.2, 0, 1.35, 1.35, 1.3, mats.chromeRail, 10);
       }
-      window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, g, { mergeTransparent: false });
+      window.OpenPrepGeomOpt?.mergeStaticMeshes?.(T, g, { mergeTransparent: false });
       return g;
     });
 
-    window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, bridge, { exclude: [slide], mergeTransparent: false });
-    window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, slide, { exclude: [grip], mergeTransparent: false });
-    window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, gripMast, { mergeTransparent: false });
-    window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, grip, {
+    window.OpenPrepGeomOpt?.mergeStaticMeshes?.(T, bridge, { exclude: [slide], mergeTransparent: false });
+    window.OpenPrepGeomOpt?.mergeStaticMeshes?.(T, slide, { exclude: [grip], mergeTransparent: false });
+    window.OpenPrepGeomOpt?.mergeStaticMeshes?.(T, gripMast, { mergeTransparent: false });
+    window.OpenPrepGeomOpt?.mergeStaticMeshes?.(T, grip, {
       exclude: [gripMast, scannerLed, scanBeam, scanLine, ...fingers],
       mergeTransparent: false,
     });

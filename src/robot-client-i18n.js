@@ -1,5 +1,5 @@
 /* OpenPrep Robot Client UI Internationalization (zh-CN / en-US)
- * Aligned with prepall-robot-client/lib/l10n/app_en.arb.
+ * Aligned with openprep-robot-client/lib/l10n/app_en.arb.
  */
 (function (root) {
   const CJK_RE = /[\u4e00-\u9fff]/;

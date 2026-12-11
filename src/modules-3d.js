@@ -1,7 +1,7 @@
-// High-detail Industrial 3D Builders for PrepALL Modules, Stackers & Consumables
-// Every module registers a GLB override slot via PrepAllModelSlots while rendering
+// High-detail Industrial 3D Builders for OpenPrep Modules, Stackers & Consumables
+// Every module registers a GLB override slot via OpenPrepModelSlots while rendering
 // CNC-chamfered anodized aluminum, cooling fin arrays, socket screws & translucent PP fallbacks.
-window.PrepAllModules = (() => {
+window.OpenPrepModules = (() => {
   function box(T, parent, x, y, z, w, h, d, mat) {
     const m = new T.Mesh(new T.BoxGeometry(w, h, d), mat);
     m.position.set(x, y, z);
@@ -49,8 +49,8 @@ window.PrepAllModules = (() => {
   }
 
   function addHardwarePlaque(T, parent, x, y, z, w, h, title, subtitle, accent, warning = false, rotY = 0, rotX = 0) {
-    if (!window.PrepAllMaterials?.createHardwarePlaqueTexture) return null;
-    const tex = window.PrepAllMaterials.createHardwarePlaqueTexture(T, title, subtitle, accent, warning);
+    if (!window.OpenPrepMaterials?.createHardwarePlaqueTexture) return null;
+    const tex = window.OpenPrepMaterials.createHardwarePlaqueTexture(T, title, subtitle, accent, warning);
     const mesh = new T.Mesh(
       new T.PlaneGeometry(w, h),
       new T.MeshStandardMaterial({
@@ -110,7 +110,7 @@ window.PrepAllModules = (() => {
   }
 
   function registerOverride(id, hostGroup, fallbackGroup, bounds) {
-    window.PrepAllModelSlots?.registerSlot(id, hostGroup, fallbackGroup, { bounds, anchor: 'bottom' });
+    window.OpenPrepModelSlots?.registerSlot(id, hostGroup, fallbackGroup, { bounds, anchor: 'bottom' });
   }
 
   function resolveCatalogDef(def) {
@@ -271,8 +271,8 @@ window.PrepAllModules = (() => {
       }
     }
 
-    window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, g, { mergeTransparent: false });
-    window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, lid, { mergeTransparent: false });
+    window.OpenPrepGeomOpt?.mergeStaticMeshes?.(T, g, { mergeTransparent: false });
+    window.OpenPrepGeomOpt?.mergeStaticMeshes?.(T, lid, { mergeTransparent: false });
 
     const movePcrLid = (open) => {
       lid.position.set(
@@ -327,8 +327,8 @@ window.PrepAllModules = (() => {
       }
     }
 
-    window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, g, { exclude: [shakeStage], mergeTransparent: false });
-    window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, shakeStage, { mergeTransparent: false });
+    window.OpenPrepGeomOpt?.mergeStaticMeshes?.(T, g, { exclude: [shakeStage], mergeTransparent: false });
+    window.OpenPrepGeomOpt?.mergeStaticMeshes?.(T, shakeStage, { mergeTransparent: false });
 
     registerOverride('heater_shaker', host, g, { w, h, d });
     return { group: host, shakeStage };
@@ -370,7 +370,7 @@ window.PrepAllModules = (() => {
     box(T, g, -w / 2 + 16, platform * 0.76, d / 2 - 1.25, 16, 2.2, 0.8, mats.ledTemp);
     addHardwarePlaque(T, g, w / 2 - 30, platform * 0.76, d / 2 - 1.25, 42, 10, 'TEMP MODULE', '4–95°C PELTIER', '#1cb2e6', true);
 
-    window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, g, { mergeTransparent: false });
+    window.OpenPrepGeomOpt?.mergeStaticMeshes?.(T, g, { mergeTransparent: false });
 
     registerOverride('temp', host, g, { w, h, d });
     return host;
@@ -402,7 +402,7 @@ window.PrepAllModules = (() => {
     box(T, g, 0, h - 10, d / 2 + 0.45, 68, 3.2, 0.8, mats.estopYellow);
     addHardwarePlaque(T, g, 0, h - 24, d / 2 + 0.65, 56, 13.5, 'TIP WASTE', 'BIO-CHUTE · EJECT', '#efc022', true);
 
-    window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, g, { mergeTransparent: false });
+    window.OpenPrepGeomOpt?.mergeStaticMeshes?.(T, g, { mergeTransparent: false });
 
     registerOverride('trash', host, g, { w, h, d });
     return host;
@@ -658,7 +658,7 @@ window.PrepAllModules = (() => {
     ]) {
       box(T, railGroup, gx, bankY - baseH - 10, bankZ - 14, 6, 8, railD - 28, mats.anodizedDark);
     }
-    window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, railGroup, { mergeTransparent: false });
+    window.OpenPrepGeomOpt?.mergeStaticMeshes?.(T, railGroup, { mergeTransparent: false });
 
     // Reusable stack labware builder synced directly with Labware3D (compact LOD for stored rear buffer stacks)
     const stackGrain = mats.anodizedDark?.roughnessMap || null;
@@ -808,7 +808,7 @@ window.PrepAllModules = (() => {
         }
       }
 
-      window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, g, { mergeTransparent: false });
+      window.OpenPrepGeomOpt?.mergeStaticMeshes?.(T, g, { mergeTransparent: false });
       registerOverride(`stack_${key}`, host, g, { w: rackW, h: wallH, d: baseD });
 
       // Occupied shelf labware sits on host so it remains visible even if frame GLB is overridden

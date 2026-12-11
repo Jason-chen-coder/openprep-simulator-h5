@@ -8,7 +8,7 @@
 // - Brilliant pure-white suspended rectangular LED halo ring luminaire
 // - Sculpted futuristic T-sled leg workbench (silver C-frame legs, glowing cyan under-lip, twin floating 2-drawer pods, power/LAN dock)
 // - Precision 16" workstation laptop running live αLab Studio desktop interface
-window.PrepAllLabRoom = (() => {
+window.OpenPrepLabRoom = (() => {
   function makeCanvas(width, height, draw) {
     const canvas = document.createElement("canvas");
     canvas.width = width;
@@ -2499,8 +2499,8 @@ window.PrepAllLabRoom = (() => {
     // Load Microsoft Rocketbox studio rigged lab-coat researcher GLB (MIT license)
     let reflectionDirty = true;
     let researcherReady = Promise.resolve();
-    if (window.PrepAllModelSlots?.loadGlbUrl) {
-      researcherReady = window.PrepAllModelSlots.loadGlbUrl(T, "assets/models/lab-researcher-pad.glb?v=2", { maxTextureSize: 1024 })
+    if (window.OpenPrepModelSlots?.loadGlbUrl) {
+      researcherReady = window.OpenPrepModelSlots.loadGlbUrl(T, "assets/models/lab-researcher-pad.glb?v=2", { maxTextureSize: 1024 })
         .then((model) => {
           model.name = "LabResearcherModel";
           model.updateMatrixWorld(true);
@@ -2642,7 +2642,7 @@ window.PrepAllLabRoom = (() => {
           window.openPrepScene?.markDirty();
         })
         .catch((err) => {
-          console.warn("[PrepAllLabRoom] Failed to load lab-researcher-pad.glb:", err);
+          console.warn("[OpenPrepLabRoom] Failed to load lab-researcher-pad.glb:", err);
         });
     }
 
@@ -2821,9 +2821,9 @@ window.PrepAllLabRoom = (() => {
     mouseGroup.add(mouseWheel);
 
     // -------------------------------------------------------------------------
-    // 6. 3D CLEANROOM LABWARE VAULT (GRAND TALL SHOWCASE — ALL 67 PREPALL CONSUMABLES ON +X WALL)
+    // 6. 3D CLEANROOM LABWARE VAULT (GRAND TALL SHOWCASE — ALL 67 OPENPREP CONSUMABLES ON +X WALL)
     // -------------------------------------------------------------------------
-    const labVault = window.PrepAllLabVault?.createLabVault?.(T, renderer, mats, {
+    const labVault = window.OpenPrepLabVault?.createLabVault?.(T, renderer, mats, {
       floorY: FLOOR_Y,
       roomMinZ: ROOM_MIN_Z,
       position: [ROOM_MAX_X - 42, 0, -160],
@@ -2838,7 +2838,7 @@ window.PrepAllLabRoom = (() => {
     }
 
     // Merge static architectural groups by material (collapses ~299 static room/bench/louver/laptop meshes into ~38 draw calls!)
-    const mergeStatic = window.PrepAllGeomOpt?.mergeStaticMeshes;
+    const mergeStatic = window.OpenPrepGeomOpt?.mergeStaticMeshes;
     if (mergeStatic) {
       mergeStatic(T, floorPlinthGroup, { exclude: [floorMesh, shadowCatcher], mergeTransparent: false });
       mergeStatic(T, rightGlassWallGroup, { exclude: [brGlassPane], mergeTransparent: false });

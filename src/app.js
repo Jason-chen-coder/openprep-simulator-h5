@@ -708,10 +708,10 @@ function indicateView(id) {
       clearTimeout(hudRevealGlassTimer1);
       clearTimeout(hudRevealGlassTimer2);
       hudRevealGlassTimer1 = window.setTimeout(() => {
-        window.PrepAllLiquidGlass?.refreshAll?.();
+        window.OpenPrepLiquidGlass?.refreshAll?.();
       }, 170);
       hudRevealGlassTimer2 = window.setTimeout(() => {
-        window.PrepAllLiquidGlass?.refreshAll?.();
+        window.OpenPrepLiquidGlass?.refreshAll?.();
       }, 780);
     }
   }
@@ -1141,7 +1141,7 @@ function boot3DScene() {
       applyInitialHashView();
       report();
       syncWorkspaceRoute({ initial: true });
-      window.PrepAllLiquidGlass?.init();
+      window.OpenPrepLiquidGlass?.init();
       requestAnimationFrame(frame);
 
       if (!scene) {

@@ -1,7 +1,7 @@
 // Lightweight offline glTF 2.0 (.glb) override slot registry.
 // Allows dropping real CAD/Blender/AI-generated GLB models into assets/models/
 // to seamlessly replace procedural fallback parts while preserving exact slot coordinates & animation bindings.
-window.PrepAllModelSlots = (() => {
+window.OpenPrepModelSlots = (() => {
   const slots = new Map();
   const cache = new Map();
 
@@ -412,7 +412,7 @@ window.PrepAllModelSlots = (() => {
       try {
         await loadIntoSlot(T, id, url, onLoaded);
       } catch (err) {
-        console.warn(`[PrepAllModelSlots] Failed to load override for "${id}" (${url}):`, err);
+        console.warn(`[OpenPrepModelSlots] Failed to load override for "${id}" (${url}):`, err);
       }
     }
   }

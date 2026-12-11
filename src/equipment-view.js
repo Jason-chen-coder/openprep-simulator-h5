@@ -821,15 +821,15 @@ function createEquipmentAppearance(T, scene, renderer, root, mats) {
   body.add(machineHitbox);
 
   // Merge static enclosure meshes on body, sash, and lowerHinge to collapse ~118 housing meshes into ~22 draw calls
-  window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, lowerHinge, {
+  window.OpenPrepGeomOpt?.mergeStaticMeshes?.(T, lowerHinge, {
     exclude: [lowerDotAnchor],
     mergeTransparent: false,
   });
-  window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, sash, {
+  window.OpenPrepGeomOpt?.mergeStaticMeshes?.(T, sash, {
     exclude: [windowPanel, openPrepLogo.mesh],
     mergeTransparent: false,
   });
-  window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, body, {
+  window.OpenPrepGeomOpt?.mergeStaticMeshes?.(T, body, {
     exclude: [
       door,
       lowerHinge,

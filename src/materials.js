@@ -1,7 +1,7 @@
 // Studio IBL Environment, Seamless Backdrop & Industrial PBR Material Library
 // Designed for KeyShot-grade photorealism on anodized aluminum, brushed steel,
 // satin powder-coated enclosures, smoked PMMA glass, and translucent PP labware.
-window.PrepAllMaterials = (() => {
+window.OpenPrepMaterials = (() => {
   function makeCanvas(width, height, draw) {
     const canvas = document.createElement('canvas');
     canvas.width = width;
@@ -709,7 +709,7 @@ window.PrepAllMaterials = (() => {
     const contactShadowMap = createContactShadowTexture(T);
     const barcodeSource = createBarcodeStickerTexture(T, 'S01-200UL', 'SOURCE PLATE', '#0ea5c6');
     const barcodeReaction = createBarcodeStickerTexture(T, 'P01-PCR96', 'REACTION PCR', '#10b981');
-    const barcodeTips = createBarcodeStickerTexture(T, 'MGI-300F-ST', '300 µL FILTER', '#14b8a6');
+    const barcodeTips = createBarcodeStickerTexture(T, 'OP-300F-ST', '300 µL FILTER', '#14b8a6');
 
     return {
       // Precision powder-coated architectural pearl-titanium shell (rich tonal depth, subtle bead grain)

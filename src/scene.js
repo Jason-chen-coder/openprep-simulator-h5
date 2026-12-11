@@ -13,15 +13,15 @@ function createDeckScene(host, select, onScreenFocus, onViewChange, onLabwareEve
   renderer.toneMappingExposure = 1.0;
 
   // KeyShot-style studio IBL environment, neutral dark-slate cyclorama, horizon fog & industrial PBR library
-  scene.environment = PrepAllMaterials.createStudioEnvironment(T, renderer);
+  scene.environment = OpenPrepMaterials.createStudioEnvironment(T, renderer);
   scene.environmentIntensity = 0.95;
-  scene.background = PrepAllMaterials.createStudioBackdrop(T);
+  scene.background = OpenPrepMaterials.createStudioBackdrop(T);
   // Keep horizon fog far beyond maximum portrait-mode camera distance (~52000mm) so the lab never darkens when zooming out
   scene.fog = new T.Fog(0x060a10, 72000, 145000);
-  const mats = PrepAllMaterials.createMaterialLibrary(T);
+  const mats = OpenPrepMaterials.createMaterialLibrary(T);
 
   // Studio WebGL2 post-processing (Depth SSAO + soft emissive bloom + AgX + FXAA)
-  const postFx = PrepAllPostFX.createPostFX(T, renderer);
+  const postFx = OpenPrepPostFX.createPostFX(T, renderer);
 
   // Low-distortion telephoto PerspectiveCamera (FOV 24° — architectural isometric verticals matching Concept 3!)
   const FOV = 24;
@@ -86,7 +86,7 @@ function createDeckScene(host, select, onScreenFocus, onViewChange, onLabwareEve
   }
 
   const equipment = createEquipmentAppearance(T, scene, renderer, root, mats);
-  const labRoom = PrepAllLabRoom.createLabRoom(T, renderer, mats);
+  const labRoom = OpenPrepLabRoom.createLabRoom(T, renderer, mats);
   const labVault = labRoom.labVault || null;
   equipment.body.add(labRoom.group);
 
@@ -156,7 +156,7 @@ function createDeckScene(host, select, onScreenFocus, onViewChange, onLabwareEve
   }
 
   // Industrial anodized gantry frame with chrome guideways & articulated drag chain
-  PrepAllRobotics.buildGantryFrame(T, mats, root, bounds);
+  OpenPrepRobotics.buildGantryFrame(T, mats, root, bounds);
 
   const picks = [],
     itemGroups = {},
@@ -221,7 +221,7 @@ function createDeckScene(host, select, onScreenFocus, onViewChange, onLabwareEve
 
     // Solid anodized drawer plate body + laser-etched CNC top deck surface (generous depth clearance to prevent Z-fighting)
     boxMat(group, x, -2.8, 183, 139.6, 4.8, 685, mats.anodizedCharcoal);
-    const laneTex = PrepAllMaterials.createDeckLaneTexture(T, id, laneSlotSpecs);
+    const laneTex = OpenPrepMaterials.createDeckLaneTexture(T, id, laneSlotSpecs);
     const laneDeckMat = new T.MeshPhysicalMaterial({
       color: 0xffffff,
       map: laneTex,
@@ -316,12 +316,12 @@ function createDeckScene(host, select, onScreenFocus, onViewChange, onLabwareEve
     handles.push(tab);
 
     // Merge static drawer chassis & bezel meshes into ~4 draw calls per lane
-    window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, group, {
+    window.OpenPrepGeomOpt?.mergeStaticMeshes?.(T, group, {
       exclude: [surface, tab],
       mergeTransparent: false,
     });
   }
-  window.PrepAllGeomOpt?.mergeStaticMeshes?.(T, staticDeckGroup, { mergeTransparent: false });
+  window.OpenPrepGeomOpt?.mergeStaticMeshes?.(T, staticDeckGroup, { mergeTransparent: false });
 
   const drawersOut = () => {
     for (const d of drawers.values()) {
@@ -347,7 +347,7 @@ function createDeckScene(host, select, onScreenFocus, onViewChange, onLabwareEve
     return moved;
   }
 
-  // Build all deck slot modules using PrepAllModules industrial builders
+  // Build all deck slot modules using OpenPrepModules industrial builders
   for (const [key, a] of Object.entries(DEVICE.slots)) {
     const centerPos = model.center(key);
     const [x, , z] = centerPos;
@@ -356,11 +356,11 @@ function createDeckScene(host, select, onScreenFocus, onViewChange, onLabwareEve
     let g;
 
     if (["high", "low"].includes(kind)) {
-      g = PrepAllModules.buildPlateCarrier(T, mats, kind, DEVICE.defs[kind], DEVICE.defs.reaction, key);
+      g = OpenPrepModules.buildPlateCarrier(T, mats, kind, DEVICE.defs[kind], DEVICE.defs.reaction, key);
     } else if (kind === "trash") {
-      g = PrepAllModules.buildWasteBin(T, mats, a);
+      g = OpenPrepModules.buildWasteBin(T, mats, a);
     } else if (kind === "pcr") {
-      const pcr = PrepAllModules.buildBioerPcr(
+      const pcr = OpenPrepModules.buildBioerPcr(
         T,
         mats,
         a,
@@ -371,11 +371,11 @@ function createDeckScene(host, select, onScreenFocus, onViewChange, onLabwareEve
       g = pcr.group;
       movePcrLid = pcr.movePcrLid;
     } else if (kind === "heat") {
-      const hs = PrepAllModules.buildHeaterShaker(T, mats, a);
+      const hs = OpenPrepModules.buildHeaterShaker(T, mats, a);
       g = hs.group;
       shakeStage = hs.shakeStage;
     } else {
-      g = PrepAllModules.buildTempControl(T, mats, a);
+      g = OpenPrepModules.buildTempControl(T, mats, a);
     }
 
     g.position.set(x, 0, z);
@@ -387,7 +387,7 @@ function createDeckScene(host, select, onScreenFocus, onViewChange, onLabwareEve
   }
 
   // Build source plate, tip rack (with 96 individual translucent filter tips), deepwell stack & reaction plate
-  const sourceBuild = PrepAllModules.buildWellPlate(
+  const sourceBuild = OpenPrepModules.buildWellPlate(
     T,
     mats,
     "source",
@@ -400,7 +400,7 @@ function createDeckScene(host, select, onScreenFocus, onViewChange, onLabwareEve
   wellGfx.source = sourceBuild.wellGraphic;
   picks.push(sourcePlate);
 
-  const tipBuild = PrepAllModules.buildTipRack(
+  const tipBuild = OpenPrepModules.buildTipRack(
     T,
     mats,
     DEVICE.defs.tips,
@@ -419,7 +419,7 @@ function createDeckScene(host, select, onScreenFocus, onViewChange, onLabwareEve
     deepPlateGroup = null;
   if (DEVICE.defs.deepAdapter && DEVICE.defs.deepPlate && model.stations.deep) {
     const loc = model.stations.deep;
-    const dw = PrepAllModules.buildDeepwellStack(
+    const dw = OpenPrepModules.buildDeepwellStack(
       T,
       mats,
       DEVICE.defs.deepAdapter,
@@ -433,7 +433,7 @@ function createDeckScene(host, select, onScreenFocus, onViewChange, onLabwareEve
     picks.push(deepAdapterGroup, deepPlateGroup);
   }
 
-  const reactionBuild = PrepAllModules.buildWellPlate(
+  const reactionBuild = OpenPrepModules.buildWellPlate(
     T,
     mats,
     "reaction",
@@ -462,7 +462,7 @@ function createDeckScene(host, select, onScreenFocus, onViewChange, onLabwareEve
   // Rear 5-bay brushed stainless stacker bank (S-1 ~ S-5)
   let stackItems = {};
   if (DEVICE.stacks) {
-    const sb = PrepAllModules.buildStackerBank(
+    const sb = OpenPrepModules.buildStackerBank(
       T,
       mats,
       root,
@@ -479,7 +479,7 @@ function createDeckScene(host, select, onScreenFocus, onViewChange, onLabwareEve
 
   // Industrial Flex-8 Pipettor & Rotating Barcode-Scanning Gripper Assemblies
   let dirty = true;
-  const flexAxis = PrepAllRobotics.buildFlex8Assembly(
+  const flexAxis = OpenPrepRobotics.buildFlex8Assembly(
     T,
     mats,
     root,
@@ -488,7 +488,7 @@ function createDeckScene(host, select, onScreenFocus, onViewChange, onLabwareEve
     openPrepCabinet,
     () => { dirty = true; },
   );
-  const gripAxis = PrepAllRobotics.buildGripperAssembly(
+  const gripAxis = OpenPrepRobotics.buildGripperAssembly(
     T,
     mats,
     root,
@@ -498,9 +498,9 @@ function createDeckScene(host, select, onScreenFocus, onViewChange, onLabwareEve
   const { flex, shoes, motors = [], spindles, guides, tipLiquids, beamCenter, span } = flexAxis;
   const { grip, gripMast, fingers, mountX, gripWidth, scannerLedMat, scanBeam, scanLine } = gripAxis;
 
-  // Apply any configured GLB overrides from window.PREPALL_GLB_MANIFEST (zero 404s when empty)
-  if (window.PREPALL_GLB_MANIFEST) {
-    PrepAllModelSlots.applyManifest(T, window.PREPALL_GLB_MANIFEST, () => {
+  // Apply any configured GLB overrides from window.OPENPREP_GLB_MANIFEST (zero 404s when empty)
+  if (window.OPENPREP_GLB_MANIFEST) {
+    OpenPrepModelSlots.applyManifest(T, window.OPENPREP_GLB_MANIFEST, () => {
       dirty = true;
     });
   }
@@ -1718,7 +1718,7 @@ function createDeckScene(host, select, onScreenFocus, onViewChange, onLabwareEve
     }
     postFx.render(scene, camera);
     const isAnimating = Boolean(camAnim || damped || doorMoved || drawerMoved || vaultMoved || uiState?.playing);
-    window.PrepAllLiquidGlass?.notifySceneRendered({ animating: isAnimating });
+    window.OpenPrepLiquidGlass?.notifySceneRendered({ animating: isAnimating });
     onScreenFocus?.("transform", getScreenTransform());
     dirty = false;
     if (assetsSettled && resolveReady) {
@@ -1736,16 +1736,16 @@ function createDeckScene(host, select, onScreenFocus, onViewChange, onLabwareEve
   // Expose GLB override helper on window for quick drop-in CAD/Blender replacement
   window.openPrepScene = {
     loadGlbSlot: (slotId, urlOrBuffer) =>
-      PrepAllModelSlots.loadIntoSlot(T, slotId, urlOrBuffer, () => {
+      OpenPrepModelSlots.loadIntoSlot(T, slotId, urlOrBuffer, () => {
         renderer.shadowMap.needsUpdate = true;
         dirty = true;
       }),
     restoreGlbSlot: (slotId) =>
-      PrepAllModelSlots.restoreFallback(slotId, () => {
+      OpenPrepModelSlots.restoreFallback(slotId, () => {
         renderer.shadowMap.needsUpdate = true;
         dirty = true;
       }),
-    listGlbSlots: () => PrepAllModelSlots.listSlots(),
+    listGlbSlots: () => OpenPrepModelSlots.listSlots(),
     setPostFx: (flag) => {
       postFx.setEnabled(flag);
       dirty = true;

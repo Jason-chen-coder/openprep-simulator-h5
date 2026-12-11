@@ -1,4 +1,4 @@
-// Local XY in millimetres from mgi_96_wellplate_microplates_200ul.json.
+// Local XY in millimetres from openprep_96_wellplate_microplates_200ul.json.
 const wells = {
   A1: [14.38, 74.24],
   A2: [23.38, 74.24],

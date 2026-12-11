@@ -1,10 +1,10 @@
 function renderSlotStack(legend, slot, state, model) {
   const labwareLoadForKey = {
-    tips: 'mgi_prepall_96_filtertiprack_300ul_sterile',
+    tips: 'openprep_96_filtertiprack_300ul_sterile',
     source: 'biorad_96_wellplate_200ul_pcr',
     reaction: 'biorad_96_wellplate_200ul_pcr',
-    high: 'mgi_prepall_plate_carrier_high_adapter',
-    low: 'mgi_prepall_plate_carrier_low_adapter',
+    high: 'openprep_plate_carrier_high_adapter',
+    low: 'openprep_plate_carrier_low_adapter',
   };
   let entries;
   if (model.isStack(slot)) {
@@ -29,8 +29,8 @@ function renderSlotStack(legend, slot, state, model) {
     if (slot === model.stations.source) layers.push({ name: model.labels.source, loadName: labwareLoadForKey.source });
     if (slot === model.stations.deep) {
       layers.push(
-        { name: model.labels.deepAdapter, loadName: 'mgi_prepall_deepwell_plate_adapter_d' },
-        { name: model.labels.deepPlate, loadName: 'mgi_96_wellplate_1.3ml_deep' },
+        { name: model.labels.deepAdapter, loadName: 'openprep_deepwell_plate_adapter_d' },
+        { name: model.labels.deepPlate, loadName: 'openprep_96_wellplate_1.3ml_deep' },
       );
     }
     if (slot === model.stations.tips) {

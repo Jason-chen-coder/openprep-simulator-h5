@@ -294,7 +294,7 @@ const Labware3D = (() => {
     if (cat === 'tipRack' || def?.parameters?.isTiprack) {
       const conductive = Boolean(def?.parameters?.conductive) || /_black/i.test(ln);
       const wideBore = /wideBore/i.test(ln);
-      const filtered = /filter/i.test(ln) && !/无滤芯/.test(zh) && !/^mgi_prepall_96_tiprack_/i.test(ln);
+      const filtered = /filter/i.test(ln) && !/无滤芯/.test(zh) && !/^openprep_96_tiprack_/i.test(ln);
       let rackColor = 0x15d4c6; // 300ul vivid turquoise
       if (/10ul/i.test(ln) || vol === 10) rackColor = 0xf5f7f9;
       else if (/50ul/i.test(ln) || vol === 50) rackColor = 0x4696fb;
@@ -313,7 +313,7 @@ const Labware3D = (() => {
       };
     }
 
-    if (/plate_carrier_(high|low)_adapter/i.test(ln) || ln === 'mgi_prepall_plate_carrier_high_adapter' || ln === 'mgi_prepall_plate_carrier_low_adapter') {
+    if (/plate_carrier_(high|low)_adapter/i.test(ln) || ln === 'openprep_plate_carrier_high_adapter' || ln === 'openprep_plate_carrier_low_adapter') {
       return {
         archetype: 'plateCarrier',
         loadName: ln,
@@ -326,7 +326,7 @@ const Labware3D = (() => {
       let blockVariant = 'rowScalloped24';
       if (/56_aluminum|84_aluminum/i.test(ln)) blockVariant = 'epPlusPcr';
       else if (/26_aluminum/i.test(ln)) blockVariant = 'epPlus2x50ml';
-      else if (/prepall_24_aluminum|24_well_aluminumBlock/i.test(ln)) blockVariant = 'flat24';
+      else if (/openprep_24_aluminum|24_well_aluminumBlock/i.test(ln)) blockVariant = 'flat24';
       else if (/(?:^|_)5ml(?:_|$)/i.test(ln)) blockVariant = 'cradle5ml24';
       return {
         archetype: 'aluminumBlock',
@@ -874,7 +874,7 @@ const Labware3D = (() => {
       skirtMesh.position.y = 2.2;
       root.add(skirtMesh);
 
-      // Crisp subtle same-color molded horizontal step line (matching MGI PrepALL smooth boxes)
+      // Crisp subtle same-color molded horizontal step line (matching OpenPrep smooth boxes)
       const seamGeo = extrudePlate(
         (() => {
           const s = chamferedRectShape(topBodyW - 0.6, topBodyD - 0.6, 3.2);
@@ -1482,7 +1482,7 @@ const Labware3D = (() => {
       root.add(wallMesh);
       addSoftEdges(root, wallGeo, 0, 1.4, 0, -Math.PI / 2, 0xacc3d4, 0.44);
 
-      // Horizontal connecting base/mid/top web (Costar 96 has mid-level tie web exposing proud cups; MGI 96 has flush top deck)
+      // Horizontal connecting base/mid/top web (Costar 96 has mid-level tie web exposing proud cups; OpenPrep 96 has flush top deck)
       const webY = is6 ? num(first.z, 2.87) : isCostar ? Math.max(num(first.z, 3.0) + 1.5, h * 0.42) : h - 1.25;
       const webSheet = chamferedRectShape(bw - 1.2, bd - 1.2, 1.8, cuts);
       for (const wl of Object.values(wells)) {
@@ -2109,7 +2109,7 @@ const Labware3D = (() => {
         slope.rotation.z = -sgn * 0.16;
       }
 
-      // Subtle embossed MGI & volume scale on tapered side wall
+      // Subtle embossed OpenPrep & volume scale on tapered side wall
       const gradTex = makeDeckCanvasTexture(d, h, (ctx, cw, ch) => {
         ctx.clearRect(0, 0, cw, ch);
         ctx.strokeStyle = 'rgba(235,242,247,0.72)';
@@ -2119,7 +2119,7 @@ const Labware3D = (() => {
         ctx.translate(cw * 0.23, ch * 0.65);
         ctx.rotate(-Math.PI / 2);
         ctx.font = 'bold 40px sans-serif';
-        ctx.fillText('MGI', 0, 0);
+        ctx.fillText('OPEN', 0, 0);
         ctx.restore();
         const maxMl = profile.volumeMl;
         ctx.font = 'bold 18px sans-serif';
@@ -2704,7 +2704,7 @@ const Labware3D = (() => {
       return { group: root, profile, dispose };
     }
 
-    // E) Magnetic Adapters (#36 C, #37 Temp Module, #63 PrepALL C)
+    // E) Magnetic Adapters (#36 C, #37 Temp Module, #63 OpenPrep C)
     if (/magnetic_adapter|magnetic_module_c_adapter/i.test(ln)) {
       const isLowTemp = /for_temp_module/i.test(ln);
       if (isLowTemp) {
@@ -3138,7 +3138,7 @@ const Labware3D = (() => {
       return { group: root, profile, dispose };
     }
 
-    // Fallback (should not trigger for known PrepALL items)
+    // Fallback (should not trigger for known OpenPrep items)
     addBox(root, 0, h / 2, 0, w, h, d, darkAlu);
     return { group: root, profile, dispose };
     }
@@ -3148,7 +3148,7 @@ const Labware3D = (() => {
 
   const api = { resolveProfile, build, mergeStaticMeshes };
   if (typeof window !== 'undefined') {
-    window.PrepAllGeomOpt = { mergeStaticMeshes };
+    window.OpenPrepGeomOpt = { mergeStaticMeshes };
   }
   return api;
 })();

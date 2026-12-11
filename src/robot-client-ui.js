@@ -292,7 +292,7 @@ function createRobotClientUI(host, actions) {
       runCount: 5,
       builtin: false,
       stepCount: 48,
-      pipettes: ["prepall_p96", "侧向夹持抓手 (Gripper)"],
+      pipettes: ["openprep_p96", "侧向夹持抓手 (Gripper)"],
       modules: [
         { slot: "3-2", name: "温控模块 (Temperature Module)" },
         { slot: "2-2", name: "磁力架模块 (Magnetic Block)" },
@@ -673,7 +673,7 @@ function createRobotClientUI(host, actions) {
       }
     }
 
-    // Matches prepall-robot-client pa_plate_view.dart (dark: #313D4B, light: #FFFFFF / #E2E8F0)
+    // Matches openprep-robot-client pa_plate_view.dart (dark: #313D4B, light: #FFFFFF / #E2E8F0)
     const plateFill = isDark ? "#313D4B" : kind === "tiprack" ? "#E2E8F0" : "#FFFFFF";
     const borderStroke = active ? "#31DA9F" : isDark ? "#465669" : "#B8B8B8";
     const bevelStroke = isDark ? "#53657B" : "#94A3B8";
@@ -918,7 +918,7 @@ function createRobotClientUI(host, actions) {
     `;
   }
 
-  function renderPrepAllDeckBoard(s, proto, live = false, { inFullscreen = false, thumbnail = false } = {}) {
+  function renderOpenPrepDeckBoard(s, proto, live = false, { inFullscreen = false, thumbnail = false } = {}) {
     const slotMap = new Map((proto?.deckSlots || []).map((item) => [item.slot, item]));
     const mountedTips = s.channels ? s.channels.filter((c) => c.tip).length : 0;
     const usedTipCols = live ? Math.min(12, Math.floor(s.index / 14) + (mountedTips > 0 ? 1 : 0)) : 0;
@@ -1060,7 +1060,7 @@ function createRobotClientUI(host, actions) {
     `;
   }
 
-  function renderPrepAllStackBoard(s, proto, live = false, { inFullscreen = false } = {}) {
+  function renderOpenPrepStackBoard(s, proto, live = false, { inFullscreen = false } = {}) {
     const items = proto?.stackItems || [
       { bay: "S-1", cap: "s2", status: "空置", items: [] },
       { bay: "S-2", cap: "s3", status: "空置", items: [] },
@@ -2743,7 +2743,7 @@ function createRobotClientUI(host, actions) {
               </div>
               <div class="rc-task-split">
                 <div class="rc-task-deck-thumb">
-                  ${renderPrepAllDeckBoard(s, PROTOCOLS[0], true, { thumbnail: true })}
+                  ${renderOpenPrepDeckBoard(s, PROTOCOLS[0], true, { thumbnail: true })}
                 </div>
                 <div class="rc-task-actions">
                   <button type="button" class="rc-grad-btn" data-rc-action="${done ? "restart-run" : "toggle-play"}">${playLabel}</button>
@@ -2757,7 +2757,7 @@ function createRobotClientUI(host, actions) {
     `;
   }
 
-  // ── 2. 设备页 (/device) — 严格对齐 prepall-robot-client DevicePage ──
+  // ── 2. 设备页 (/device) — 严格对齐 openprep-robot-client DevicePage ──
   function renderDevice(s, ctx) {
     const hoodTimer = uiState.hoodOn && uiState.hoodStartedAt ? formatTimer(uiState.hoodStartedAt) : "风速：3";
     const uvTimer = uiState.uvOn && uiState.uvStartedAt ? formatTimer(uiState.uvStartedAt) : "关";
@@ -2889,7 +2889,7 @@ function createRobotClientUI(host, actions) {
           <h3>协议</h3>
           <div class="rc-btn-group">
             <input type="search" class="rc-search" placeholder="搜索协议名称…" value="${escapeHtml(uiState.searchQuery)}" data-rc-search="protocol" />
-            <button type="button" class="rc-upload-sq" data-rc-action="import-tip" title="导入协议">${svgIcon("ic_upload_prepall.svg", "rc-svg-md")}</button>
+            <button type="button" class="rc-upload-sq" data-rc-action="import-tip" title="导入协议">${svgIcon("ic_upload_openprep.svg", "rc-svg-md")}</button>
           </div>
         </div>
         <div class="rc-panel rc-proto-container">
@@ -2901,7 +2901,7 @@ function createRobotClientUI(host, actions) {
     `;
   }
 
-  // ── 3b. 协议检查 / 预览页 (/protocol/preview) — 严格对齐 prepall-robot-client ProtocolPreviewPage ──
+  // ── 3b. 协议检查 / 预览页 (/protocol/preview) — 严格对齐 openprep-robot-client ProtocolPreviewPage ──
   function renderProtocolPreview(s, ctx) {
     const proto = PROTOCOLS.find((p) => p.id === uiState.previewProtocolId) || PROTOCOLS[0];
     const stepCount = proto.builtin ? s.steps.length : (proto.stepCount || s.steps.length);
@@ -3000,7 +3000,7 @@ function createRobotClientUI(host, actions) {
             </div>
           </div>
           <div class="rc-pv-split-right">
-            ${renderPrepAllDeckBoard(s, proto, false)}
+            ${renderOpenPrepDeckBoard(s, proto, false)}
           </div>
         </div>
       `;
@@ -3026,7 +3026,7 @@ function createRobotClientUI(host, actions) {
             </div>
           </div>
           <div class="rc-pv-split-right">
-            ${renderPrepAllStackBoard(s, proto, false)}
+            ${renderOpenPrepStackBoard(s, proto, false)}
           </div>
         </div>
       `;
@@ -3164,7 +3164,7 @@ function createRobotClientUI(host, actions) {
     `;
   }
 
-  // ── 4. 执行记录页 (/record) — 严格对齐 prepall-robot-client ProtocolRunRecordPageWidget / ExecutionRecordCard ──
+  // ── 4. 执行记录页 (/record) — 严格对齐 openprep-robot-client ProtocolRunRecordPageWidget / ExecutionRecordCard ──
   function formatRecordDurationHms(totalSec) {
     const secs = Math.max(0, Math.floor(Number(totalSec) || 0));
     const h = String(Math.floor(secs / 3600)).padStart(2, "0");
@@ -3471,7 +3471,7 @@ function createRobotClientUI(host, actions) {
     `;
   }
 
-  // ── 4b. 工作台 / 运行详情页 (/workbench, /record/run-detail) — 严格对齐 prepall-robot-client PrepAllRunDetailPage ──
+  // ── 4b. 工作台 / 运行详情页 (/workbench, /record/run-detail) — 严格对齐 openprep-robot-client OpenPrepRunDetailPage ──
   function renderRunStepsLeft(s, ctx, statusKey) {
     const groups = buildRunStepGroups(s.steps);
     const totalSteps = s.steps.length;
@@ -3917,7 +3917,7 @@ function createRobotClientUI(host, actions) {
     };
 
     pushLog(0, "INFO", `Protocol run created: 八通道移液与模块联动 (${s.steps.length} commands)`);
-    pushLog(140, "DEBUG", "Attached instruments: left=flex_8channel_1000ul (calibrated), right=prepall_gripper (calibrated)");
+    pushLog(140, "DEBUG", "Attached instruments: left=flex_8channel_1000ul (calibrated), right=openprep_gripper (calibrated)");
     pushLog(295, "DEBUG", "Deck modules ready: 3-2=temperatureModule, 2-2=heaterShakerModule, 4-1=thermocyclerModule(BIOER), 2-1=gripperScanner");
     pushLog(420, "TRACE", "Firmware heartbeat OK · door_interlock=closed · stack_bays=S-1..S-5 synced");
 
@@ -4166,8 +4166,8 @@ function createRobotClientUI(host, actions) {
           <div class="rc-run-board-frame">
             ${
               uiState.runDeckSegment === "deck"
-                ? renderPrepAllDeckBoard(s, proto, true)
-                : renderPrepAllStackBoard(s, proto, true)
+                ? renderOpenPrepDeckBoard(s, proto, true)
+                : renderOpenPrepStackBoard(s, proto, true)
             }
           </div>
         </div>
@@ -4211,8 +4211,8 @@ function createRobotClientUI(host, actions) {
           <div class="rc-pa-fs-body">
             ${
               uiState.runDeckSegment === "deck"
-                ? renderPrepAllDeckBoard(s, proto, true, { inFullscreen: true })
-                : renderPrepAllStackBoard(s, proto, true, { inFullscreen: true })
+                ? renderOpenPrepDeckBoard(s, proto, true, { inFullscreen: true })
+                : renderOpenPrepStackBoard(s, proto, true, { inFullscreen: true })
             }
           </div>
         </div>
@@ -4323,7 +4323,7 @@ function createRobotClientUI(host, actions) {
     `;
   }
 
-  // ── 6. 设置壳 + 6 个子页面 (/settings/*) — 严格对齐 prepall-robot-client SettingsOutletTab ──
+  // ── 6. 设置壳 + 6 个子页面 (/settings/*) — 严格对齐 openprep-robot-client SettingsOutletTab ──
   function renderSettingsShell(ctx) {
     const navItems = [
       { route: "/settings/common", label: "通用设置" },
@@ -4815,8 +4815,8 @@ function createRobotClientUI(host, actions) {
       if (fsBody) {
         fsBody.innerHTML =
           uiState.runDeckSegment === "deck"
-            ? renderPrepAllDeckBoard(s, proto, true, { inFullscreen: true })
-            : renderPrepAllStackBoard(s, proto, true, { inFullscreen: true });
+            ? renderOpenPrepDeckBoard(s, proto, true, { inFullscreen: true })
+            : renderOpenPrepStackBoard(s, proto, true, { inFullscreen: true });
         applyI18n(fsBody);
       }
     }
@@ -4856,8 +4856,8 @@ function createRobotClientUI(host, actions) {
           if (boardFrame) {
             boardFrame.innerHTML =
               uiState.runDeckSegment === "deck"
-                ? renderPrepAllDeckBoard(s, proto, true)
-                : renderPrepAllStackBoard(s, proto, true);
+                ? renderOpenPrepDeckBoard(s, proto, true)
+                : renderOpenPrepStackBoard(s, proto, true);
             applyI18n(boardFrame);
           }
         } else if (uiState.runTab === "logs") {

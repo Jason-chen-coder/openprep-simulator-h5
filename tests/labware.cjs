@@ -16,7 +16,7 @@ const ctx = vm.runInNewContext(
 
 const { LABWARE_CATALOG, LabwareDetailModel, Labware3D } = ctx;
 
-assert.equal(LABWARE_CATALOG.items.length, 67, "expected 67 PrepALL non-trash consumables");
+assert.equal(LABWARE_CATALOG.items.length, 67, "expected 67 OpenPrep non-trash consumables");
 assert.equal(Object.keys(LABWARE_CATALOG.byLoadName).length, 67);
 
 const VALID_ARCHETYPES = new Set([
@@ -81,7 +81,7 @@ for (const def of LABWARE_CATALOG.items) {
 }
 
 // Verify multi-region parsing matching alab-studio LabwareDetailData
-const adapter36 = LabwareDetailModel.parseLabwareDetail(LABWARE_CATALOG.byLoadName.mgi_36_well_24_4_8_adapter);
+const adapter36 = LabwareDetailModel.parseLabwareDetail(LABWARE_CATALOG.byLoadName.openprep_36_well_24_4_8_adapter);
 assert.equal(adapter36.fields.length, 3);
 assert.equal(adapter36.wellCount, 36);
 
@@ -98,7 +98,7 @@ assert.equal(block84.fields.length, 2);
 assert.equal(block84.wellCount, 84);
 
 // Verify string-number normalization
-const adapter5 = LabwareDetailModel.parseLabwareDetail(LABWARE_CATALOG.byLoadName.mgi_5_well_reservoir_adapter_c);
+const adapter5 = LabwareDetailModel.parseLabwareDetail(LABWARE_CATALOG.byLoadName.openprep_5_well_reservoir_adapter_c);
 assert.equal(adapter5.fields[0].depth, 31.18);
 
 // Verify Bio-Rad 96 & 300ul tip rack core simulator items
@@ -108,9 +108,9 @@ assert.equal(bioRad96.maximumVolume, 200);
 assert.deepEqual([...bioRad96.bottomShapes], ["v"]);
 assert.equal(bioRad96.isGripperCompatible, true);
 
-const tip300 = LabwareDetailModel.parseLabwareDetail(LABWARE_CATALOG.byLoadName.mgi_prepall_96_filtertiprack_300ul_sterile);
+const tip300 = LabwareDetailModel.parseLabwareDetail(LABWARE_CATALOG.byLoadName.openprep_96_filtertiprack_300ul_sterile);
 assert.equal(tip300.wellCount, 96);
 assert.equal(tip300.fields[0].isTiprack, true);
 assert.equal(tip300.fields[0].tipLength, 54);
 
-console.log("PASS 67 PrepALL consumables metadata, assets, detail parser, 2D SVG, and 3D profiles");
+console.log("PASS 67 OpenPrep consumables metadata, assets, detail parser, 2D SVG, and 3D profiles");

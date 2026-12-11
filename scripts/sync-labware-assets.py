@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sync PrepALL labware definitions, product photos, and detail diagrams from alab-studio."""
+"""Sync OpenPrep labware definitions, product photos, and detail diagrams from alab-studio."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ TARGET_DETAIL_DIR = REPO_ROOT / "assets" / "labware" / "detail"
 TARGET_CATALOG_PATH = REPO_ROOT / "data" / "labware-catalog.js"
 SAFE_LOAD_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
 
-ALPHATOOL_SHARED_PREPALL = [
+ALPHATOOL_SHARED_OPENPREP = [
     "corning_96_wellplate_200ul_pcr",
     "gsbio_96_wellplate_100ul",
     "gsbio_96_wellplate_200ul",
@@ -31,10 +31,10 @@ ALPHATOOL_SHARED_PREPALL = [
     "mdk_56_aluminumblock_24x1.5ml_32x200ul",
     "mdk_84_aluminumBlock_12x1.5ml_72x200ul",
     "mdk_pcrplate_plateadapter_general",
-    "mgi_8_reservoir_22ml",
-    "mgi_12_reservoir_15ml",
-    "mgi_12_reservoir_22ml",
-    "mgi_96_wellplate_2.2ml_deep",
+    "openprep_8_reservoir_22ml",
+    "openprep_12_reservoir_15ml",
+    "openprep_12_reservoir_22ml",
+    "openprep_96_wellplate_2.2ml_deep",
 ]
 
 IMAGE_EXTS = (".png", ".jpg", ".jpeg")
@@ -267,9 +267,9 @@ def copy_and_optimize_image(src: Path, dst: Path):
 
 
 def collect_source_images(source_root: Path, load_name: str) -> list[Path]:
-    # Follow alab-studio localLabwareImages() ordering: alphatool, prepAll, pathology
-    # Prefer prepAll images if present; otherwise fall back to alphatool.
-    for product in ("prepAll", "alphatool", "pathology"):
+    # Follow alab-studio localLabwareImages() ordering: alphatool, openprep, pathology
+    # Prefer openprep images if present; otherwise fall back to alphatool.
+    for product in ("openprep", "alphatool", "pathology"):
         img_dir = source_root / "assets" / product / "labware" / "images" / load_name
         if img_dir.is_dir():
             files = sorted(
@@ -297,7 +297,7 @@ def resolve_source_root(cli_root: str | None) -> Path:
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Sync PrepALL labware definitions, product photos, and detail diagrams from alab-studio."
+        description="Sync OpenPrep labware definitions, product photos, and detail diagrams from alab-studio."
     )
     parser.add_argument(
         "--source-root",
@@ -308,11 +308,11 @@ def main():
     if not source_root.is_dir():
         raise SystemExit(f"Source directory not found: {source_root}")
 
-    prepall_def_dir = source_root / "assets" / "prepAll" / "labware" / "definitions" / "1"
+    openprep_def_dir = source_root / "assets" / "openprep" / "labware" / "definitions" / "1"
     alphatool_def_dir = source_root / "assets" / "alphatool" / "labware" / "definitions" / "2"
     detail_img_dir = source_root / "assets" / "images" / "labware_detail"
 
-    for req_dir in (prepall_def_dir, alphatool_def_dir, detail_img_dir):
+    for req_dir in (openprep_def_dir, alphatool_def_dir, detail_img_dir):
         if not req_dir.is_dir():
             raise SystemExit(f"Required source directory not found: {req_dir}")
 
@@ -321,7 +321,7 @@ def main():
     for rel_dir in (
         "assets/alphatool/labware/definitions/2",
         "assets/pathology/labware/definitions/1",
-        "assets/prepAll/labware/definitions/1",
+        "assets/openprep/labware/definitions/1",
     ):
         dpath = source_root / rel_dir
         if not dpath.is_dir():
@@ -335,10 +335,10 @@ def main():
                 "en": norm["displayNameEn"],
             }
 
-    # Build PrepALL catalog in same load order as LabwareModel:
-    # first alphaTool shared files, then prepAll local files (with stacking merge).
+    # Build OpenPrep catalog in same load order as LabwareModel:
+    # first alphaTool shared files, then openprep local files (with stacking merge).
     catalog_by_load: dict[str, dict] = {}
-    for ln in ALPHATOOL_SHARED_PREPALL:
+    for ln in ALPHATOOL_SHARED_OPENPREP:
         fp = alphatool_def_dir / f"{ln}.json"
         if not fp.is_file():
             raise FileNotFoundError(f"Missing shared alphaTool definition: {fp}")
@@ -346,7 +346,7 @@ def main():
         norm["sourceOrigin"] = "alphatool"
         catalog_by_load[ln] = norm
 
-    for fp in sorted(prepall_def_dir.glob("*.json")):
+    for fp in sorted(openprep_def_dir.glob("*.json")):
         raw = json.loads(fp.read_text(encoding="utf-8"))
         if raw.get("metadata", {}).get("displayCategory") == "trash":
             continue
@@ -354,10 +354,10 @@ def main():
         ln = norm["parameters"]["loadName"]
         if not SAFE_LOAD_NAME_RE.match(ln) or ln in (".", ".."):
             raise ValueError(f"Unsafe labware loadName: {ln!r}")
-        norm["sourceOrigin"] = "prepAll"
+        norm["sourceOrigin"] = "openprep"
         if ln in catalog_by_load:
             norm = merge_stacking(catalog_by_load[ln], norm)
-            norm["sourceOrigin"] = "prepAll"
+            norm["sourceOrigin"] = "openprep"
         catalog_by_load[ln] = norm
 
     # Phase 2: Stage all images and detail diagrams into a temporary directory first
@@ -408,7 +408,7 @@ def main():
         TARGET_CATALOG_PATH.write_text(js, encoding="utf-8")
 
     img_bytes = sum(p.stat().st_size for p in (REPO_ROOT / "assets" / "labware").rglob("*") if p.is_file())
-    print(f"Synced {len(items)} PrepALL consumables, {img_total} product images, {detail_count} detail diagrams.")
+    print(f"Synced {len(items)} OpenPrep consumables, {img_total} product images, {detail_count} detail diagrams.")
     print(f"Catalog size: {TARGET_CATALOG_PATH.stat().st_size / 1024:.1f} KB")
     print(f"Total assets/labware size: {img_bytes / (1024 * 1024):.2f} MB")
 
