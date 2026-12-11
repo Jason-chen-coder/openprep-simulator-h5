@@ -689,6 +689,7 @@ function createDeckScene(host, select, onScreenFocus, onViewChange, onLabwareEve
   const _hsCamDir = new T.Vector3();
   const _hsWorldPos = new T.Vector3();
   const _projVec = new T.Vector3();
+  const _camSpaceVec = new T.Vector3();
 
   function getDoorHotspots() {
     const hidden = {
@@ -738,27 +739,71 @@ function createDeckScene(host, select, onScreenFocus, onViewChange, onLabwareEve
     const w = host.clientWidth;
     const h = host.clientHeight;
     if (!w || !h) return { visible: false, doors };
+    camera.updateMatrixWorld();
+    // Screen faces +Z; hide overlay when camera is behind or coplanar with the screen plane
+    if (camera.position.z <= cz + 2) return { visible: false, doors };
     const proj = (x, y, z) => {
+      _camSpaceVec.set(x, y, z).applyMatrix4(camera.matrixWorldInverse);
+      if (_camSpaceVec.z >= -camera.near) return null;
       _projVec.set(x, y, z).project(camera);
       return [((_projVec.x + 1) / 2) * w, ((1 - _projVec.y) / 2) * h];
     };
-    const [x0, y0] = proj(cx - hw, cy + hh, cz);
-    const [x1, y1] = proj(cx + hw, cy + hh, cz);
-    const [x2, y2] = proj(cx - hw, cy - hh, cz);
-    const cross = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
-    if (cross <= 20) return { visible: false, doors };
+    const p0 = proj(cx - hw, cy + hh, cz);
+    const p1 = proj(cx + hw, cy + hh, cz);
+    const p2 = proj(cx - hw, cy - hh, cz);
+    const p3 = proj(cx + hw, cy - hh, cz);
+    if (!p0 || !p1 || !p2 || !p3) return { visible: false, doors };
+    const [x0, y0] = p0;
+    const [x1, y1] = p1;
+    const [x2, y2] = p2;
+    const [x3, y3] = p3;
+    // Verify front-facing convex quad in screen coordinates (Y-down clockwise)
+    const c0 = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
+    const c1 = (x3 - x1) * (y0 - y1) - (y3 - y1) * (x0 - x1);
+    const c2 = (x0 - x2) * (y3 - y2) - (y0 - y2) * (x3 - x2);
+    const c3 = (x2 - x3) * (y1 - y3) - (y2 - y3) * (x1 - x3);
+    if (c0 <= 20 || c1 <= 20 || c2 <= 20 || c3 <= 20) return { visible: false, doors };
+    // Exact 4-corner projective homography mapping [0, W] x [0, H] -> (p0, p1, p2, p3)
+    const dx1 = x1 - x3;
+    const dy1 = y1 - y3;
+    const dx2 = x2 - x3;
+    const dy2 = y2 - y3;
+    const dx3 = x0 - x1 + x3 - x2;
+    const dy3 = y0 - y1 + y3 - y2;
+    const det = dx1 * dy2 - dx2 * dy1;
+    if (Math.abs(det) < 1e-6) return { visible: false, doors };
+    const g = (dx3 * dy2 - dx2 * dy3) / det;
+    const hp = (dx1 * dy3 - dx3 * dy1) / det;
+    if (1 + g <= 1e-4 || 1 + hp <= 1e-4 || 1 + g + hp <= 1e-4) {
+      return { visible: false, doors };
+    }
+    const a = x1 - x0 + g * x1;
+    const b = x2 - x0 + hp * x2;
+    const d = y1 - y0 + g * y1;
+    const e = y2 - y0 + hp * y2;
     const W = 1024;
     const H = 656;
+    const m0 = a / W;
+    const m1 = d / W;
+    const m3 = g / W;
+    const m4 = b / H;
+    const m5 = e / H;
+    const m7 = hp / H;
+    const axisAligned =
+      Math.abs(g) < 1e-4 &&
+      Math.abs(hp) < 1e-4 &&
+      Math.abs(m1) < 0.0015 &&
+      Math.abs(m4) < 0.0015;
     return {
       visible: true,
       doors,
-      matrix: [
-        (x1 - x0) / W,
-        (y1 - y0) / W,
-        (x2 - x0) / H,
-        (y2 - y0) / H,
-        x0,
-        y0,
+      axisAligned,
+      matrix: [m0, m1, m4, m5, x0, y0],
+      matrix3d: [
+        m0, m1, 0, m3,
+        m4, m5, 0, m7,
+        0, 0, 1, 0,
+        x0, y0, 0, 1,
       ],
     };
   }

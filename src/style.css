@@ -535,6 +535,9 @@ td select:focus {
   pointer-events: none;
   overflow: hidden;
 }
+.rc-overlay.is-open {
+  z-index: 35;
+}
 .rc-float-controls {
   position: absolute;
   top: 10px;
@@ -5149,6 +5152,10 @@ body.stage-mode #scene > .hint {
 #scene.is-screen-transitioning .stage-view-corner,
 #scene.is-screen-focused .stage-bottom-hud,
 #scene.is-screen-transitioning .stage-bottom-hud,
+#scene.is-screen-focused .stage-bottom-hud > *,
+#scene.is-screen-transitioning .stage-bottom-hud > *,
+#scene.is-screen-focused .stage-status-bar,
+#scene.is-screen-transitioning .stage-status-bar,
 #scene.is-screen-focused .stage-dock,
 #scene.is-screen-transitioning .stage-dock,
 #scene.is-screen-focused .stage-telemetry,
@@ -5156,6 +5163,7 @@ body.stage-mode #scene > .hint {
 #scene.is-screen-focused .stage-hud-corners,
 #scene.is-screen-transitioning .stage-hud-corners {
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
 }
 .stage-view-corner .view-menu > summary {

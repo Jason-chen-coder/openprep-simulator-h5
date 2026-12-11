@@ -880,7 +880,7 @@ function createEquipmentAppearance(T, scene, renderer, root, mats) {
     screenTargets: [screen.mesh, screenBezel],
     machineTargets,
     machineHitbox,
-    screenPose: { center: [909, 439, 594], width: 286, height: 183 },
+    screenPose: { center: [909, 439, 594.7], width: 286, height: 183 },
     get lowerOpen() { return lower.fullyOpen; },
     get lowerTargetOpen() { return lower.isOpen; },
     get upperOpen() { return upper.isOpen; },

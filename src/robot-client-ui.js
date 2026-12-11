@@ -439,10 +439,19 @@ function createRobotClientUI(host, actions) {
     }
     if (bezel.style.display !== "block") bezel.style.display = "block";
     const [a, b, c, d, tx, ty] = lastTransform.matrix;
-    const axisAligned = Math.abs(b) < 0.0015 && Math.abs(c) < 0.0015;
-    const nextTransform = axisAligned
-      ? `translate(${Math.round(tx)}px,${Math.round(ty)}px) scale(${a.toFixed(4)},${d.toFixed(4)})`
-      : `matrix(${a.toFixed(5)},${b.toFixed(5)},${c.toFixed(5)},${d.toFixed(5)},${tx.toFixed(2)},${ty.toFixed(2)})`;
+    const m3d = lastTransform.matrix3d;
+    const axisAligned =
+      typeof lastTransform.axisAligned === "boolean"
+        ? lastTransform.axisAligned
+        : Math.abs(b) < 0.0015 && Math.abs(c) < 0.0015;
+    let nextTransform;
+    if (axisAligned) {
+      nextTransform = `translate(${Math.round(tx)}px,${Math.round(ty)}px) scale(${a.toFixed(4)},${d.toFixed(4)})`;
+    } else if (m3d && m3d.length === 16) {
+      nextTransform = `matrix3d(${m3d[0].toFixed(6)},${m3d[1].toFixed(6)},0,${m3d[3].toFixed(10)},${m3d[4].toFixed(6)},${m3d[5].toFixed(6)},0,${m3d[7].toFixed(10)},0,0,1,0,${m3d[12].toFixed(2)},${m3d[13].toFixed(2)},0,1)`;
+    } else {
+      nextTransform = `matrix(${a.toFixed(5)},${b.toFixed(5)},${c.toFixed(5)},${d.toFixed(5)},${tx.toFixed(2)},${ty.toFixed(2)})`;
+    }
     if (nextTransform !== lastAppliedTransform) {
       bezel.style.transform = nextTransform;
       lastAppliedTransform = nextTransform;
